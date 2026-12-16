@@ -33,7 +33,8 @@ First release.
 - Electron desktop app that runs the server on its bundled Node. It provides start, stop and
   restart, crash recovery, health, CPU, memory and connection stats, logs, settings, a tray icon
   and an update check.
-- Windows x64 portable exe and NSIS installer.
+- Windows x64 portable exe and NSIS installer; macOS arm64 dmg and Linux x64 AppImage (smoke-tested
+  on CI runners).
 
 ### Deployment
 - Docker image (non-root, read-only filesystem compatible) and Compose with Caddy for automatic

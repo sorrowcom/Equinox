@@ -15,8 +15,9 @@ has run it end to end.
 | Windows launcher: portable exe | Verified | Launched as shipped; e2e proxy tests passed against its server |
 | Windows launcher: installer | Verified | Silent install, smoke test of the installed app, clean uninstall |
 | Launcher controls and crash recovery | Verified | `launcher/test/smoke.mjs` on dev, unpacked, and installed builds |
-| macOS and Linux launcher | Built, not verified | CI workflow builds and smoke-tests; never run on a real machine by us |
-| Docker image | Built, not verified locally | No Docker here; CI builds and health-checks it. Production rehearsal of the same steps passed |
+| macOS (arm64) and Linux launcher | Verified in CI only | `launcher.yml`: packaged app passed `smoke.mjs` on GitHub's macOS and Ubuntu (xvfb) runners; not run on a real machine |
+| Docker image | Verified in CI | CI builds it, runs it read-only with no capabilities, checks health, headers, app shell and non-root user. Not run locally (no Docker here) |
+| CI | Verified | All jobs green: Node 24, Node 26, dependency audit, Docker |
 | Compose + Caddy HTTPS | Built, not verified | Needs a server and domain |
 | Public deployment | Not done | No hosting account or domain was provided |
 | PWA install | Built, not verified | Manifest and service worker present; install prompt not exercised in tests |

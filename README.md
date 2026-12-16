@@ -24,16 +24,22 @@ server, which fetches them. This is a real proxy, not an iframe of the original 
 
 ## Get it
 
-### Desktop launcher (Windows)
+### Desktop launcher
 
-Download `Equinox-Launcher-1.0.0-portable-x64.exe` (no install) or `…-setup-x64.exe` from the
-[latest release](https://github.com/sorrowcom/Equinox/releases/latest), and check it against
-`SHA256SUMS.txt`. The launcher includes everything it needs: no Node.js required. It starts the
-server, shows health, logs, CPU and memory, and opens Equinox in your browser.
+Download from the [latest release](https://github.com/sorrowcom/Equinox/releases/latest) and
+check the file against `SHA256SUMS.txt`. The launcher includes everything it needs: no Node.js
+required. It starts the server, shows health, logs, CPU and memory, and opens Equinox in your
+browser.
 
-The builds are **not code-signed**, so Windows SmartScreen will warn on first run (More info → Run
-anyway). macOS and Linux builds come from the [launcher workflow](.github/workflows/launcher.yml)
-and have not been tested by the maintainers.
+| Platform | File | Tested |
+| --- | --- | --- |
+| Windows x64 | `…-portable-x64.exe` (no install) or `…-setup-x64.exe` | On Windows 11: run as shipped, full end-to-end suite, install and uninstall |
+| macOS (Apple silicon) | `…-macos-arm64.dmg` | Built and smoke-tested on GitHub's macOS runner; not yet run on a real Mac |
+| Linux x64 | `…-linux-x86_64.AppImage` | Built and smoke-tested on GitHub's Ubuntu runner; not yet run on a desktop |
+
+None of the builds are code-signed. On Windows, SmartScreen warns on first run (More info → Run
+anyway). On macOS, right-click the app and choose Open the first time. On Linux, run
+`chmod +x` on the AppImage first.
 
 ![Equinox Launcher](docs/screenshots/launcher.png)
 
