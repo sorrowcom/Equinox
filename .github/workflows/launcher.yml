@@ -1,0 +1,59 @@
+# Builds the launcher on each OS and runs its smoke test there. Outputs are uploaded as workflow
+# artifacts for review; they are unsigned and are not attached to releases automatically.
+name: Launcher builds
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ["launcher/**", "server/**", ".github/workflows/launcher.yml"]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            script: dist:win
+            exe: launcher/out/win-unpacked/Equinox Launcher.exe
+          - os: macos-latest
+            script: dist:mac
+            exe: launcher/out/mac-arm64/Equinox Launcher.app/Contents/MacOS/Equinox Launcher
+          - os: ubuntu-latest
+            script: dist:linux
+            exe: launcher/out/linux-unpacked/equinox-launcher
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm ci
+        working-directory: launcher
+      - name: Download Electron binary
+        run: node node_modules/electron/install.js
+        working-directory: launcher
+      - run: npm run ${{ matrix.script }}
+        working-directory: launcher
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - name: Smoke test the packaged launcher
+        if: runner.os != 'Linux'
+        run: node launcher/test/smoke.mjs "${{ matrix.exe }}"
+      - name: Smoke test the packaged launcher (virtual display)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a node launcher/test/smoke.mjs "${{ matrix.exe }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: launcher-${{ matrix.os }}
+          path: |
+            launcher/out/*.exe
+            launcher/out/*.dmg
+            launcher/out/*.AppImage
+          retention-days: 14

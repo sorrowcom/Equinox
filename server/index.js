@@ -206,7 +206,7 @@ if (isMain) {
 	const nets = Object.values(os.networkInterfaces()).flat().filter((n) => n && n.family === "IPv4" && !n.internal);
 	console.log(`Equinox ${app.cfg.version} listening`);
 	console.log(`  Local:   http://localhost:${port}`);
-	for (const n of nets) console.log(`  Network: http://${n.address}:${port}`);
+	if (["0.0.0.0", "::"].includes(app.cfg.host)) for (const n of nets) console.log(`  Network: http://${n.address}:${port}`);
 	if (process.send) process.send({ type: "ready", port });
 
 	let stopping = false;

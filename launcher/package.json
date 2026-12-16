@@ -1,0 +1,70 @@
+{
+  "name": "equinox-launcher",
+  "productName": "Equinox Launcher",
+  "version": "1.0.0",
+  "description": "Runs the Equinox server on your computer, with health, logs and controls.",
+  "main": "src/main.js",
+  "license": "AGPL-3.0-only",
+  "author": "Equinox contributors",
+  "private": true,
+  "scripts": {
+    "prepare-server": "node scripts/prepare-server.js",
+    "start": "npm run prepare-server && electron .",
+    "dist:win": "npm run prepare-server && electron-builder --win portable nsis --x64",
+    "dist:mac": "npm run prepare-server && electron-builder --mac",
+    "dist:linux": "npm run prepare-server && electron-builder --linux AppImage"
+  },
+  "build": {
+    "appId": "app.equinox.launcher",
+    "productName": "Equinox Launcher",
+    "directories": {
+      "output": "out",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**",
+      "ui/**",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "resources/server",
+        "to": "server"
+      }
+    ],
+    "asar": true,
+    "win": {
+      "icon": "build/icon.png",
+      "artifactName": "Equinox-Launcher-${version}-${arch}-${target}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Equinox-Launcher-${version}-portable-x64.exe"
+    },
+    "nsis": {
+      "artifactName": "Equinox-Launcher-${version}-setup-x64.exe",
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true
+    },
+    "mac": {
+      "icon": "build/icon.png",
+      "category": "public.app-category.utilities",
+      "target": [
+        "dmg"
+      ]
+    },
+    "linux": {
+      "icon": "build/icon.png",
+      "category": "Network",
+      "target": [
+        "AppImage"
+      ]
+    },
+    "afterPack": "scripts/after-pack.js"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  }
+}

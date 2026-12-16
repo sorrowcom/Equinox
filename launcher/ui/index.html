@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8" />
+	<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'none'" />
+	<title>Equinox Launcher</title>
+	<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+	<header class="top">
+		<div class="brand">
+			<svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
+				<defs><linearGradient id="r" x1="4" y1="32" x2="60" y2="32" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#aab6cc" /><stop offset="1" stop-color="#eadcc2" /></linearGradient></defs>
+				<circle cx="32" cy="32" r="21" stroke="url(#r)" stroke-width="4" fill="none" />
+				<circle cx="36.5" cy="28" r="18" fill="#060608" />
+				<path d="M8 44.5h48" stroke="url(#r)" stroke-width="2.5" stroke-linecap="round" />
+			</svg>
+			<span class="name">Equinox Launcher</span>
+			<span class="ver" id="ver"></span>
+		</div>
+		<div id="update" class="update" hidden></div>
+	</header>
+
+	<main>
+		<section class="status" aria-live="polite">
+			<div class="state">
+				<span class="dot" id="dot"></span>
+				<div>
+					<h1 id="stateText">Starting…</h1>
+					<p id="stateDetail" class="detail"></p>
+				</div>
+			</div>
+			<div class="actions">
+				<button id="open" class="primary" disabled>Open Equinox</button>
+				<button id="toggle">Stop server</button>
+				<button id="restart">Restart</button>
+			</div>
+		</section>
+
+		<section class="metrics" aria-label="Server metrics">
+			<div><span class="k">Health</span><span class="v" id="mHealth">–</span></div>
+			<div><span class="k">Uptime</span><span class="v" id="mUptime">–</span></div>
+			<div><span class="k">CPU</span><span class="v" id="mCpu">–</span></div>
+			<div><span class="k">Memory</span><span class="v" id="mMem">–</span></div>
+			<div><span class="k">Connections</span><span class="v" id="mConn">–</span></div>
+		</section>
+
+		<section class="urls">
+			<h2>Addresses</h2>
+			<ul id="urls"><li class="empty">Available once the server is running.</li></ul>
+		</section>
+
+		<div class="split">
+			<section class="logs">
+				<div class="row">
+					<h2>Logs</h2>
+					<label class="inline"><input type="checkbox" id="errorsOnly" /> Errors only</label>
+					<button id="openLogs" class="ghost">Open log folder</button>
+				</div>
+				<pre id="log" tabindex="0" aria-label="Server log"></pre>
+			</section>
+
+			<section class="settings">
+				<h2>Settings</h2>
+				<label>Port <input type="number" id="port" min="1024" max="65535" /></label>
+				<label class="inline"><input type="checkbox" id="lan" /> Listen on the local network</label>
+				<p class="hint">Other devices can open the page, but browsers only run Equinox's proxy over HTTPS or on localhost.</p>
+				<label class="inline"><input type="checkbox" id="autoStart" /> Start the server when the launcher opens</label>
+				<label class="inline"><input type="checkbox" id="openOnStart" /> Open Equinox in my browser after starting</label>
+				<label class="inline"><input type="checkbox" id="closeToTray" /> Keep running in the tray when closed</label>
+				<label class="inline"><input type="checkbox" id="checkUpdates" /> Check GitHub for new releases</label>
+				<p id="settingsNote" class="hint" hidden></p>
+			</section>
+		</div>
+	</main>
+	<script src="ui.js"></script>
+</body>
+</html>

@@ -15,3 +15,5 @@ playwright-report/
 .DS_Store
 shots/
 compat-results/
+launcher/resources/
+launcher/test/*.png
