@@ -1,0 +1,11 @@
+import type { Page } from "@playwright/test";
+
+/** Skip the intro and onboarding so tests start on a ready home page. */
+export async function skipIntro(page: Page) {
+	await page.addInitScript(() => {
+		if (localStorage.getItem("equinox:v1")) return;
+		localStorage.setItem("equinox:v1", JSON.stringify({ version: 1, state: { settings: { intro: "never", onboarded: true, introSeen: true, lastVersion: "1.0.0" } } }));
+	});
+}
+
+export const proxiedFrame = (page: Page) => page.frames().find((f) => f.url().includes("/~/sj/"));

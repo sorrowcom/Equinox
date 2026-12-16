@@ -13,3 +13,4 @@ playwright-report/
 !.env.example
 *.log
 .DS_Store
+shots/

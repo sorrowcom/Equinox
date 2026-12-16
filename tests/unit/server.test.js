@@ -1,0 +1,149 @@
+// Security tests against a real server instance: headers, admin auth, WebSocket origin checks,
+// connection limits and the relay's destination policy (SSRF / private network / ports).
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import WS from "ws";
+import { createEquinoxServer } from "../../server/index.js";
+import { RateLimiter, originAllowed, tokenMatches } from "../../server/security.js";
+
+const TOKEN = "test-admin-token-0123456789abcdef";
+let app;
+let base;
+let port;
+
+before(async () => {
+	app = await createEquinoxServer({ host: "127.0.0.1", port: 0, adminToken: TOKEN, maxSocketsPerIp: 3, logLevel: "silent" });
+	({ port } = await app.start());
+	base = `http://127.0.0.1:${port}`;
+});
+after(() => app.stop(100));
+
+// Minimal Wisp v1 client (CONNECT out, CLOSE reason back), so the test can send a browser-like Origin.
+const HOST_BLOCKED = 0x48;
+function wispConnect(origin = base) {
+	return new Promise((resolve, reject) => {
+		const ws = new WS(`ws://127.0.0.1:${port}/wisp/`, undefined, { origin });
+		const waiting = new Map();
+		let next = 1;
+		ws.on("unexpected-response", () => reject(new Error("upgrade refused")));
+		ws.on("error", reject);
+		ws.once("message", () => resolve(conn)); // server greets with CONTINUE on stream 0
+		ws.on("message", (buf) => {
+			const type = buf[0];
+			const id = buf.readUInt32LE(1);
+			if (type === 0x04 && waiting.has(id)) waiting.get(id)(buf[5]);
+		});
+		const conn = {
+			close: () => ws.close(),
+			closeReason(host, p, ms = 8000) {
+				const id = next++;
+				const name = Buffer.from(host);
+				const pkt = Buffer.alloc(8 + name.length);
+				pkt[0] = 0x01; // CONNECT
+				pkt.writeUInt32LE(id, 1);
+				pkt[5] = 0x01; // TCP
+				pkt.writeUInt16LE(p, 6);
+				name.copy(pkt, 8);
+				ws.send(pkt);
+				return new Promise((r) => {
+					waiting.set(id, r);
+					setTimeout(() => r("timeout"), ms);
+				});
+			},
+		};
+	});
+}
+const streamCloseReason = (conn, host, p, ms) => conn.closeReason(host, p, ms);
+
+test("security headers are set on app responses", async () => {
+	const r = await fetch(`${base}/api/health`);
+	assert.equal(r.status, 200);
+	assert.equal(r.headers.get("x-content-type-options"), "nosniff");
+	assert.equal(r.headers.get("referrer-policy"), "no-referrer");
+	assert.match(r.headers.get("content-security-policy"), /frame-ancestors 'self'/);
+	assert.match(r.headers.get("permissions-policy"), /camera=\(\)/);
+});
+
+test("admin API requires the bearer token", async () => {
+	assert.equal((await fetch(`${base}/api/admin/stats`)).status, 401);
+	assert.equal((await fetch(`${base}/api/admin/stats`, { headers: { Authorization: "Bearer wrong" } })).status, 401);
+	const ok = await fetch(`${base}/api/admin/stats`, { headers: { Authorization: `Bearer ${TOKEN}` } });
+	assert.equal(ok.status, 200);
+	assert.ok((await ok.json()).memory.rss > 0);
+});
+
+test("admin API is disabled without a configured token", async () => {
+	const other = await createEquinoxServer({ host: "127.0.0.1", port: 0, adminToken: "", logLevel: "silent" });
+	const { port: p } = await other.start();
+	assert.equal((await fetch(`http://127.0.0.1:${p}/api/admin/stats`, { headers: { Authorization: "Bearer x" } })).status, 404);
+	await other.stop(100);
+});
+
+test("runtime files are restricted to the Scramjet bundles", async () => {
+	assert.equal((await fetch(`${base}/scram/scramjet.js`)).status, 200);
+	assert.equal((await fetch(`${base}/scram/package.json`)).status, 404);
+	assert.equal((await fetch(`${base}/controller/..%2Fpackage.json`)).status, 404);
+	assert.equal((await fetch(`${base}/libcurl/index.mjs`)).status, 404);
+});
+
+test("WebSocket upgrades from another site's origin are refused", async () => {
+	const status = await new Promise((resolve) => {
+		const ws = new WS(`ws://127.0.0.1:${port}/wisp/`, { origin: "https://evil.example" });
+		ws.on("unexpected-response", (_req, res) => resolve(res.statusCode));
+		ws.on("open", () => resolve(101));
+		ws.on("error", () => {});
+	});
+	assert.equal(status, 403);
+});
+
+test("WebSocket upgrades to other paths are refused", async () => {
+	const status = await new Promise((resolve) => {
+		const ws = new WS(`ws://127.0.0.1:${port}/other`, { origin: base });
+		ws.on("unexpected-response", (_req, res) => resolve(res.statusCode));
+		ws.on("open", () => resolve(101));
+		ws.on("error", () => {});
+	});
+	assert.equal(status, 404);
+});
+
+test("relay blocks loopback, private, link-local and metadata addresses", async () => {
+	const conn = await wispConnect();
+	for (const host of ["127.0.0.1", "localhost", "10.0.0.1", "192.168.1.1", "169.254.169.254", "[::1]", "0.0.0.0"]) {
+		const reason = await streamCloseReason(conn, host.replace(/[[\]]/g, ""), 80);
+		assert.equal(reason, HOST_BLOCKED, `${host} should be blocked`);
+	}
+	conn.close();
+});
+
+test("relay only allows web ports", async () => {
+	const conn = await wispConnect();
+	assert.equal(await streamCloseReason(conn, "example.com", 25), 0x48);
+	assert.equal(await streamCloseReason(conn, "example.com", 22), 0x48);
+	// Positive control: a public host on 443 is allowed, so the stream stays open (no CLOSE).
+	assert.equal(await streamCloseReason(conn, "example.com", 443, 3000), "timeout");
+	conn.close();
+});
+
+test("per-IP socket limit is enforced", async () => {
+	const open = [];
+	for (let i = 0; i < 3; i++) open.push(await wispConnect());
+	await assert.rejects(wispConnect());
+	open.forEach((c) => c.close());
+});
+
+test("rate limiter refuses bursts over the limit and refills", () => {
+	const rl = new RateLimiter(3);
+	assert.ok(rl.take("a") && rl.take("a") && rl.take("a"));
+	assert.equal(rl.take("a"), false);
+	assert.ok(rl.take("b"));
+	rl.stop();
+});
+
+test("origin check matches host or configured public URL only", () => {
+	const req = (origin, host = "equinox.test") => ({ headers: { origin, host } });
+	assert.ok(originAllowed(req("https://equinox.test"), ""));
+	assert.ok(!originAllowed(req("https://equinox.test.evil.com"), ""));
+	assert.ok(!originAllowed(req(undefined), ""));
+	assert.ok(originAllowed(req("https://proxy.example.org", "internal:8080"), "https://proxy.example.org"));
+	assert.ok(tokenMatches("abc", "abc") && !tokenMatches("abc", "abd") && !tokenMatches("", ""));
+});
