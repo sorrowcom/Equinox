@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [24, 26]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm run test:unit
+      - run: npx playwright install --with-deps chromium
+      - name: End-to-end tests (desktop and mobile)
+        run: npx playwright test --project=chromium --project=mobile
+        env:
+          CI: "1"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-results-node${{ matrix.node }}
+          path: test-results/
+          retention-days: 7
+
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -t equinox:ci .
+      - name: Start container and check health, headers and app
+        run: |
+          docker run -d --name eq -p 8080:8080 --read-only --cap-drop ALL equinox:ci
+          for i in $(seq 1 30); do curl -fsS http://localhost:8080/api/health && break; sleep 1; done
+          curl -fsS http://localhost:8080/api/health
+          curl -fsSI http://localhost:8080/ | tee headers.txt
+          grep -qi "content-security-policy" headers.txt
+          grep -qi "x-content-type-options: nosniff" headers.txt
+          curl -fsS http://localhost:8080/ | grep -q "<div id=\"root\">"
+          test "$(docker inspect -f '{{.Config.User}}' eq)" = "node"
+      - if: always()
+        run: docker logs eq || true

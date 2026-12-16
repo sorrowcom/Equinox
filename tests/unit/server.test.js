@@ -147,3 +147,17 @@ test("origin check matches host or configured public URL only", () => {
 	assert.ok(originAllowed(req("https://proxy.example.org", "internal:8080"), "https://proxy.example.org"));
 	assert.ok(tokenMatches("abc", "abc") && !tokenMatches("abc", "abd") && !tokenMatches("", ""));
 });
+
+test("behind a trusted proxy, spoofed X-Forwarded-For entries cannot dodge the rate limit", async () => {
+	const proxied = await createEquinoxServer({ host: "127.0.0.1", port: 0, trustProxy: true, httpRatePerMin: 3, logLevel: "silent" });
+	const { port: p } = await proxied.start();
+	const codes = [];
+	for (let i = 0; i < 6; i++) {
+		// A client forges the first entry; the proxy appends the real address (203.0.113.7) last.
+		const r = await fetch(`http://127.0.0.1:${p}/api/health`, { headers: { "X-Forwarded-For": `10.9.8.${i}, 203.0.113.7` } });
+		codes.push(r.status);
+	}
+	await proxied.stop(100);
+	assert.deepEqual(codes.slice(0, 3), [200, 200, 200]);
+	assert.ok(codes.slice(3).every((c) => c === 429), `expected 429s, got ${codes}`);
+});

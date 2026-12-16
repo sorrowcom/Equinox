@@ -1,0 +1,114 @@
+# Deploying Equinox
+
+Equinox is one Node process. It serves the web app and the `/wisp/` WebSocket relay that Scramjet
+tunnels through. Anything that runs a long-lived Node 24+ process and passes WebSockets
+can host it.
+
+> **Status:** Equinox has not been deployed publicly by the project. No domain or hosted instance
+> exists. The Docker image is built and smoke-tested in CI (`.github/workflows/ci.yml`). The
+> compose and Caddy setup below has not been run end to end by the maintainers.
+
+## Before you host it: check your provider's rules
+
+A web proxy relays traffic to third-party sites from your server's IP address. Abuse reports
+about that traffic will go to you and your provider. **Read your provider's acceptable use policy
+first, and ask their support if it's unclear.** Here is what we found in December 2026:
+
+| Provider | What their policy says | Fit |
+| --- | --- | --- |
+| [Railway](https://railway.com/legal/fair-use) | Prohibits "operating proxies or anonymization services" | Not allowed |
+| [Vercel](https://vercel.com/legal/acceptable-use-policy) | Prohibits proxying and acting as a VPN. It is also serverless, with no long-lived WebSockets | Not allowed |
+| Heroku | Its [2020 AUP](https://www.heroku.com/policy/20200528-aup/) barred open proxies and other proxy services | Assume not allowed |
+| [Render](https://render.com/acceptable-use), [Fly.io](https://fly.io/legal/acceptable-use-policy) | Proxy rules could not be confirmed from their published pages | Ask support first |
+| VPS (e.g. [Hetzner](https://www.hetzner.com/legal/terms-and-conditions), [DigitalOcean](https://www.digitalocean.com/legal/acceptable-use-policy)) | General abuse clauses. Hetzner forbids endangering third-party networks | Usually the best fit. Confirm with support |
+
+Equinox's built-in limits help keep a deployment from becoming an open relay. Only ports 80 and
+443 are reachable. Private, loopback, link-local and metadata addresses are blocked after DNS
+resolution. Connections, streams and request rates are capped per IP. Even so, you are the
+operator, and abuse handling is your job.
+
+## Option A: a VPS with Docker Compose (recommended)
+
+You need a Linux server with Docker, and a domain whose A/AAAA record points at it.
+
+```sh
+git clone https://github.com/<you>/Equinox.git && cd Equinox
+cp .env.example .env          # set EQUINOX_DOMAIN; optionally EQUINOX_ADMIN_TOKEN
+docker compose up -d --build
+```
+
+Caddy obtains a Let's Encrypt certificate for `EQUINOX_DOMAIN`, redirects HTTP to HTTPS and
+forwards WebSockets. The Equinox container runs as an unprivileged user with a read-only
+filesystem and no Linux capabilities.
+
+Check it:
+
+```sh
+curl https://your-domain/api/health
+docker compose logs -f equinox
+```
+
+Update it:
+
+```sh
+git pull && docker compose up -d --build
+```
+
+## Option B: plain Node behind your own reverse proxy
+
+```sh
+npm ci && npm run build && npm prune --omit=dev
+NODE_ENV=production EQUINOX_TRUST_PROXY=true EQUINOX_PUBLIC_URL=https://your-domain node server/index.js
+```
+
+Run it under systemd, pm2 or similar. In front of it, nginx must pass WebSocket upgrades on
+`/wisp/`:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_read_timeout 600s;
+}
+```
+
+## HTTPS is required in practice
+
+Service workers, which Scramjet depends on, only run in a secure context: HTTPS, or `localhost`.
+Opened over plain HTTP from another machine, `http://192.168.x.x:8080` will not proxy anything.
+The app explains this on screen. For LAN use, put a TLS proxy in front, or use the launcher on
+each machine.
+
+## Configuration
+
+Every option is listed with comments in [`.env.example`](../.env.example). The ones that matter
+most:
+
+| Variable | Default | Notes |
+| --- | --- | --- |
+| `EQUINOX_TRUST_PROXY` | `false` | Turn on only when **exactly one** proxy is in front. Equinox uses the last `X-Forwarded-For` entry. |
+| `EQUINOX_PUBLIC_URL` | empty | WebSocket upgrades must come from this origin or the request's own host. |
+| `EQUINOX_ADMIN_TOKEN` | empty | Enables `/api/admin/stats` (Bearer auth). Needs at least 24 characters. |
+| `EQUINOX_MAX_SOCKETS_PER_IP` | `12` | Simultaneous relay connections per client IP. |
+| `EQUINOX_HTTP_RATE_PER_MIN` | `2400` | Per IP. Raise it if many users share one NAT. |
+| `EQUINOX_ALLOWED_PORTS` | `80,443` | Destination ports the relay may connect to. |
+| `EQUINOX_BLOCKED_HOSTS` | empty | Extra destination hostnames to refuse. |
+
+## Health and monitoring
+
+- `GET /api/health` returns `{ ok, version, uptime, bootId }`, with no authentication. Use it for
+  load balancers and uptime checks. The Docker `HEALTHCHECK` uses it.
+- `GET /api/admin/stats` (with `Authorization: Bearer <token>`) returns connections, memory, CPU
+  and uptime.
+- At the default `warn` level, logs contain no request URLs or destinations.
+
+## What a deployment does not give your users
+
+Equinox doesn't make anyone anonymous. Sites see your server's IP address. Your hosting provider
+can see connection metadata. Network administrators can see that users connect to your domain.
+Say so on any page where you advertise your instance.

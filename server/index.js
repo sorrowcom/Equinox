@@ -41,7 +41,8 @@ export async function createEquinoxServer(overrides = {}) {
 	const clientIp = (req) => {
 		if (cfg.trustProxy) {
 			const xf = req.headers["x-forwarded-for"];
-			if (typeof xf === "string" && xf) return xf.split(",")[0].trim();
+			// The trusted proxy appends the address it saw; earlier entries are client-supplied and spoofable.
+			if (typeof xf === "string" && xf) return xf.split(",").at(-1).trim();
 		}
 		return req.socket.remoteAddress || "unknown";
 	};
