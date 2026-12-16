@@ -1,0 +1,43 @@
+// Runtime configuration, read once from environment variables. No machine-specific defaults.
+import { randomBytes } from "node:crypto";
+
+const int = (v, d) => {
+	const n = Number.parseInt(v ?? "", 10);
+	return Number.isFinite(n) ? n : d;
+};
+const bool = (v, d) => (v == null || v === "" ? d : /^(1|true|yes|on)$/i.test(v));
+const list = (v) => (v ? v.split(",").map((s) => s.trim()).filter(Boolean) : []);
+
+export function loadConfig(env = process.env) {
+	const production = env.NODE_ENV === "production";
+	const adminToken = env.EQUINOX_ADMIN_TOKEN || "";
+	return {
+		version: "1.0.0",
+		production,
+		host: env.HOST || "0.0.0.0",
+		port: int(env.PORT, 8080),
+		publicUrl: env.EQUINOX_PUBLIC_URL || "",
+		// Behind a TLS-terminating reverse proxy, trust X-Forwarded-* from it.
+		trustProxy: bool(env.EQUINOX_TRUST_PROXY, false),
+		// Redirect plain-HTTP requests to HTTPS (only meaningful with trustProxy behind TLS).
+		forceHttps: bool(env.EQUINOX_FORCE_HTTPS, production),
+		// Admin endpoints are disabled entirely unless a token of 24+ chars is configured.
+		adminToken: adminToken.length >= 24 ? adminToken : "",
+		adminTokenTooShort: adminToken.length > 0 && adminToken.length < 24,
+		// Per-IP limits.
+		maxSocketsPerIp: int(env.EQUINOX_MAX_SOCKETS_PER_IP, 12),
+		maxSocketsTotal: int(env.EQUINOX_MAX_SOCKETS_TOTAL, 2000),
+		maxStreamsPerSocket: int(env.EQUINOX_MAX_STREAMS_PER_SOCKET, 256),
+		httpRatePerMin: int(env.EQUINOX_HTTP_RATE_PER_MIN, 600),
+		idleSocketTimeoutMs: int(env.EQUINOX_IDLE_TIMEOUT_MS, 10 * 60_000),
+		// Destination policy for the wisp relay.
+		allowedPorts: list(env.EQUINOX_ALLOWED_PORTS).map(Number).filter(Boolean).length
+			? list(env.EQUINOX_ALLOWED_PORTS).map(Number)
+			: [80, 443],
+		blockedHosts: list(env.EQUINOX_BLOCKED_HOSTS),
+		dnsServers: list(env.EQUINOX_DNS_SERVERS),
+		logLevel: env.EQUINOX_LOG_LEVEL || "warn",
+		// Random per-process id so clients can detect a server restart.
+		bootId: randomBytes(6).toString("hex"),
+	};
+}

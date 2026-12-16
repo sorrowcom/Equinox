@@ -1,0 +1,209 @@
+// Equinox server: serves the web app, the Scramjet runtime files and the Wisp relay.
+import { createServer as createHttpServer } from "node:http";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+import { existsSync } from "node:fs";
+import os from "node:os";
+import Fastify from "fastify";
+import fastifyStatic from "@fastify/static";
+import { server as wisp, logging } from "@mercuryworkshop/wisp-js/server";
+import { loadConfig } from "./config.js";
+import { RateLimiter, SocketTracker, tokenMatches, originAllowed, SECURITY_HEADERS } from "./security.js";
+
+const here = dirname(fileURLToPath(import.meta.url));
+// Each Scramjet package's main entry sits in its dist/ folder, which holds the browser bundles.
+const distOf = (name) => dirname(fileURLToPath(import.meta.resolve(name)));
+const distDir = process.env.EQUINOX_DIST_DIR || join(here, "..", "dist");
+
+export async function createEquinoxServer(overrides = {}) {
+	const cfg = { ...loadConfig(), ...overrides };
+	const startedAt = Date.now();
+
+	logging.set_level(cfg.production ? logging.NONE : logging.ERROR);
+	Object.assign(wisp.options, {
+		allow_udp_streams: false,
+		allow_private_ips: false,
+		allow_loopback_ips: false,
+		allow_direct_ip: true,
+		port_whitelist: cfg.allowedPorts,
+		hostname_blacklist: cfg.blockedHosts.length ? cfg.blockedHosts.map((h) => new RegExp(`(^|\\.)${h.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i")) : null,
+		stream_limit_per_host: 64,
+		stream_limit_total: cfg.maxStreamsPerSocket,
+		parse_real_ip: cfg.trustProxy,
+		...(cfg.dnsServers.length ? { dns_method: "resolve", dns_servers: cfg.dnsServers } : {}),
+		wisp_motd: null,
+	});
+
+	const limiter = new RateLimiter(cfg.httpRatePerMin);
+	const sockets = new SocketTracker({ perIp: cfg.maxSocketsPerIp, total: cfg.maxSocketsTotal });
+	let draining = false;
+
+	const clientIp = (req) => {
+		if (cfg.trustProxy) {
+			const xf = req.headers["x-forwarded-for"];
+			if (typeof xf === "string" && xf) return xf.split(",")[0].trim();
+		}
+		return req.socket.remoteAddress || "unknown";
+	};
+	const isHttps = (req) => req.socket.encrypted || (cfg.trustProxy && req.headers["x-forwarded-proto"] === "https");
+
+	const fastify = Fastify({
+		logger: { level: cfg.logLevel === "silent" ? "silent" : cfg.logLevel, redact: ["req.headers.authorization", "req.headers.cookie"] },
+		trustProxy: cfg.trustProxy,
+		connectionTimeout: 30_000,
+		requestTimeout: 30_000,
+		bodyLimit: 64 * 1024,
+		serverFactory: (handler) => {
+			const server = createHttpServer({ headersTimeout: 20_000, requestTimeout: 30_000 }, (req, res) => {
+				if (draining) {
+					res.writeHead(503, { Connection: "close", "Retry-After": "5" }).end();
+					return;
+				}
+				if (cfg.forceHttps && cfg.trustProxy && !isHttps(req) && req.headers.host) {
+					res.writeHead(301, { Location: `https://${req.headers.host}${req.url}` }).end();
+					return;
+				}
+				if (!limiter.take(clientIp(req))) {
+					res.writeHead(429, { "Retry-After": "10", "Content-Type": "text/plain" }).end("Too many requests");
+					return;
+				}
+				for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
+				if (isHttps(req)) res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+				handler(req, res);
+			});
+			server.on("upgrade", (req, socket, head) => {
+				const ip = clientIp(req);
+				const path = (req.url || "").split("?")[0];
+				const reject = (code, msg) => {
+					socket.end(`HTTP/1.1 ${code} ${msg}\r\nConnection: close\r\n\r\n`);
+				};
+				if (draining) return reject(503, "Service Unavailable");
+				if (path !== "/wisp/") return reject(404, "Not Found");
+				if (!originAllowed(req, cfg.publicUrl)) return reject(403, "Forbidden");
+				if (!sockets.canOpen(ip)) return reject(429, "Too Many Requests");
+				sockets.add(ip, socket);
+				socket.setTimeout(cfg.idleSocketTimeoutMs, () => socket.destroy());
+				wisp.routeRequest(req, socket, head);
+			});
+			return server;
+		},
+	});
+
+	const serve = (root, prefix, extra = {}) =>
+		fastify.register(fastifyStatic, { root, prefix, decorateReply: false, wildcard: true, ...extra });
+
+	// Scramjet runtime (versions pinned in package-lock; served locally, never fetched at runtime).
+	serve(distOf("@mercuryworkshop/scramjet"), "/scram/", { allowedPath: (p) => /^\/scramjet\.(js|wasm)$/.test(p) });
+	serve(distOf("@mercuryworkshop/scramjet-controller"), "/controller/", { allowedPath: (p) => /^\/controller\.(api|inject|sw)\.js$/.test(p) });
+	serve(distOf("@mercuryworkshop/scramjet-utils"), "/scramutils/", { allowedPath: (p) => p === "/scramjet-utils.js" });
+	serve(distOf("@mercuryworkshop/libcurl-transport"), "/libcurl/", { allowedPath: (p) => p === "/index.js" });
+
+	const hasDist = existsSync(join(distDir, "index.html"));
+	if (hasDist) {
+		fastify.register(fastifyStatic, {
+			root: distDir,
+			prefix: "/",
+			wildcard: true,
+			cacheControl: false,
+		});
+	}
+	fastify.addHook("onSend", async (req, reply) => {
+		const path = req.url.split("?")[0];
+		if (path.startsWith("/assets/")) reply.header("Cache-Control", "public, max-age=31536000, immutable");
+		else if (/^\/(scram|controller|scramutils|libcurl)\//.test(path)) reply.header("Cache-Control", "public, max-age=86400");
+		else if (!reply.getHeader("Cache-Control")) reply.header("Cache-Control", "no-cache");
+	});
+
+	fastify.get("/api/health", async () => ({ ok: true, version: cfg.version, uptime: Math.round((Date.now() - startedAt) / 1000), bootId: cfg.bootId }));
+
+	fastify.get("/api/status", async () => ({
+		ok: true,
+		version: cfg.version,
+		bootId: cfg.bootId,
+		transport: "libcurl",
+		wisp: "/wisp/",
+		allowedPorts: cfg.allowedPorts,
+		load: sockets.count < cfg.maxSocketsTotal * 0.8 ? "normal" : "high",
+	}));
+
+	const stats = () => {
+		const mem = process.memoryUsage();
+		return {
+			version: cfg.version,
+			uptime: Math.round((Date.now() - startedAt) / 1000),
+			pid: process.pid,
+			node: process.version,
+			platform: `${os.platform()} ${os.arch()}`,
+			cpu: process.cpuUsage(),
+			memory: { rss: mem.rss, heapUsed: mem.heapUsed },
+			connections: { active: sockets.count, totalOpened: sockets.opened, uniqueClients: sockets.byIp.size },
+			limits: { perIp: cfg.maxSocketsPerIp, total: cfg.maxSocketsTotal, httpRatePerMin: cfg.httpRatePerMin },
+		};
+	};
+
+	// Admin API: disabled unless EQUINOX_ADMIN_TOKEN is set. Bearer token only (no cookies), so a
+	// proxied page can never ride on ambient credentials.
+	fastify.get("/api/admin/stats", async (req, reply) => {
+		if (!cfg.adminToken) return reply.code(404).send({ error: "Not found" });
+		const auth = req.headers.authorization || "";
+		if (!tokenMatches(cfg.adminToken, auth.replace(/^Bearer\s+/i, ""))) return reply.code(401).send({ error: "Unauthorized" });
+		return stats();
+	});
+
+	fastify.setNotFoundHandler((req, reply) => {
+		const accept = req.headers.accept || "";
+		if (hasDist && req.method === "GET" && accept.includes("text/html") && !req.url.startsWith("/api/")) {
+			return reply.header("Cache-Control", "no-cache").sendFile("index.html", distDir);
+		}
+		return reply.code(404).type("application/json").send({ error: "Not found" });
+	});
+
+	async function start() {
+		await fastify.listen({ port: cfg.port, host: cfg.host });
+		const addr = fastify.server.address();
+		return { port: addr.port, host: cfg.host };
+	}
+
+	async function stop(graceMs = 5000) {
+		draining = true;
+		const closing = fastify.close();
+		const timer = setTimeout(() => sockets.destroyAll(), graceMs);
+		// Wisp sockets are long-lived; give them the grace period, then force them closed.
+		await Promise.race([closing, new Promise((r) => setTimeout(r, graceMs + 500))]);
+		clearTimeout(timer);
+		sockets.destroyAll();
+		limiter.stop();
+	}
+
+	return { fastify, cfg, start, stop, stats, hasDist };
+}
+
+const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
+if (isMain) {
+	const app = await createEquinoxServer();
+	if (app.cfg.adminTokenTooShort) console.warn("EQUINOX_ADMIN_TOKEN is shorter than 24 characters; admin API disabled.");
+	if (!app.hasDist) console.warn(`No built web app at ${distDir}. Run "npm run build" first.`);
+	const { port } = await app.start();
+	const nets = Object.values(os.networkInterfaces()).flat().filter((n) => n && n.family === "IPv4" && !n.internal);
+	console.log(`Equinox ${app.cfg.version} listening`);
+	console.log(`  Local:   http://localhost:${port}`);
+	for (const n of nets) console.log(`  Network: http://${n.address}:${port}`);
+	if (process.send) process.send({ type: "ready", port });
+
+	let stopping = false;
+	const shutdown = async (sig) => {
+		if (stopping) return;
+		stopping = true;
+		console.log(`${sig} received, shutting down`);
+		await app.stop();
+		process.exit(0);
+	};
+	process.on("SIGINT", () => shutdown("SIGINT"));
+	process.on("SIGTERM", () => shutdown("SIGTERM"));
+	process.on("message", (m) => m && m.type === "shutdown" && shutdown("launcher"));
+	process.on("uncaughtException", (err) => {
+		console.error("Uncaught exception:", err);
+		shutdown("uncaughtException").finally(() => process.exit(1));
+	});
+	process.on("unhandledRejection", (err) => console.error("Unhandled rejection:", err));
+}

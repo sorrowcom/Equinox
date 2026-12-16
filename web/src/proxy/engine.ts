@@ -1,0 +1,197 @@
+// Scramjet proxy engine: service worker registration, runtime loading, transport and frames.
+// Mirrors @mercuryworkshop/proxy-bootstrap's client, but every file is served by our own server.
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+export type ScramFrame = {
+	element: HTMLIFrameElement;
+	go(url: string): void;
+	back(): void;
+	forward(): void;
+	reload(): void;
+	hooks: any;
+};
+
+type EngineState = "idle" | "starting" | "ready" | "error";
+
+const PATHS = {
+	sw: "/sw.js",
+	wisp: "/wisp/",
+	scramjet: "/scram/scramjet.js",
+	wasm: "/scram/scramjet.wasm",
+	controllerApi: "/controller/controller.api.js",
+	controllerInject: "/controller/controller.inject.js",
+	utils: "/scramutils/scramjet-utils.js",
+	libcurl: "/libcurl/index.js",
+};
+
+let controller: any = null;
+let privateController: any = null;
+let starting: Promise<any> | null = null;
+let state: EngineState = "idle";
+let lastError = "";
+const listeners = new Set<(s: EngineState) => void>();
+
+function setState(s: EngineState) {
+	state = s;
+	listeners.forEach((l) => l(s));
+}
+export const engineState = () => ({ state, error: lastError });
+export function onEngineState(fn: (s: EngineState) => void) {
+	listeners.add(fn);
+	return () => listeners.delete(fn);
+}
+
+function loadScript(src: string) {
+	if (document.querySelector(`script[data-eqx="${src}"]`)) return Promise.resolve();
+	return new Promise<void>((resolve, reject) => {
+		const s = document.createElement("script");
+		s.src = src;
+		s.dataset.eqx = src;
+		s.onload = () => resolve();
+		s.onerror = () => reject(new Error(`Failed to load ${src}`));
+		document.head.appendChild(s);
+	});
+}
+
+export function serviceWorkerSupported() {
+	return "serviceWorker" in navigator && window.isSecureContext;
+}
+
+async function registerSw(): Promise<ServiceWorker> {
+	if (!("serviceWorker" in navigator)) throw new Error("This browser does not support service workers, which Equinox needs to proxy pages.");
+	if (!window.isSecureContext) throw new Error("Service workers need HTTPS (or localhost). Open Equinox over HTTPS.");
+	const reg = await navigator.serviceWorker.register(PATHS.sw, { type: "classic", updateViaCache: "none", scope: "/" });
+	await navigator.serviceWorker.ready;
+	if (reg.active) return reg.active;
+	const sw = reg.installing || reg.waiting;
+	if (!sw) throw new Error("Service worker failed to install.");
+	await new Promise<void>((resolve) => {
+		if (sw.state === "activated") return resolve();
+		sw.addEventListener("statechange", function on() {
+			if (sw.state === "activated") {
+				sw.removeEventListener("statechange", on);
+				resolve();
+			}
+		});
+	});
+	return reg.active!;
+}
+
+function wispUrl() {
+	return `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}${PATHS.wisp}`;
+}
+
+function makeController(sw: ServiceWorker, extra: Record<string, unknown> = {}) {
+	const w = window as any;
+	const transport = new w.LibcurlTransport.LibcurlClient({ wisp: wispUrl() });
+	return new w.$scramjetController.Controller({ serviceworker: sw, transport, ...extra });
+}
+
+export async function startEngine(): Promise<any> {
+	if (controller) return controller;
+	if (starting) return starting;
+	setState("starting");
+	starting = (async () => {
+		const sw = await registerSw();
+		await loadScript(PATHS.scramjet);
+		await loadScript(PATHS.controllerApi);
+		await Promise.all([loadScript(PATHS.utils), loadScript(PATHS.libcurl)]);
+		const w = window as any;
+		const cfg = w.$scramjetController.config;
+		cfg.injectPath = PATHS.controllerInject;
+		cfg.wasmPath = PATHS.wasm;
+		cfg.scramjetPath = PATHS.scramjet;
+		controller = makeController(sw);
+		await controller.wait?.();
+		setState("ready");
+		return controller;
+	})().catch((err) => {
+		starting = null;
+		lastError = err instanceof Error ? err.message : String(err);
+		setState("error");
+		throw err;
+	});
+	return starting;
+}
+
+/**
+ * Private sessions use a second controller with its own prefix and cookie jar, so cookies set in
+ * private tabs never reach normal tabs. Its jar is discarded when the last private tab closes.
+ * shortcut: site localStorage/IndexedDB inside private tabs still uses the shared origin storage
+ * that Scramjet scopes per site; upgrade when Scramjet exposes per-controller storage isolation.
+ */
+export async function getController(isPrivate: boolean) {
+	const main = await startEngine();
+	if (!isPrivate) return main;
+	if (!privateController) {
+		const sw = navigator.serviceWorker.controller || (await navigator.serviceWorker.ready).active!;
+		privateController = makeController(sw, { config: { prefix: "/~/private/" } });
+		await privateController.wait?.();
+		// Never persist private cookies.
+		privateController.persistCookies = async () => {};
+	}
+	return privateController;
+}
+
+export function endPrivateSession() {
+	if (!privateController) return;
+	try {
+		privateController.cookieJar?.clear?.();
+	} catch {}
+	privateController = null;
+}
+
+export type FrameCallbacks = {
+	onUrl: (url: string) => void;
+	onNewTab: (url: string) => void;
+	onLoad: () => void;
+};
+
+export async function createFrame(element: HTMLIFrameElement, isPrivate: boolean, cb: FrameCallbacks): Promise<ScramFrame> {
+	const ctrl = await getController(isPrivate);
+	const u = (window as any).$scramjetUtils;
+	const plugins = [
+		new u.HttpCachePlugin(),
+		new u.UrlWatcherPlugin((url: string) => cb.onUrl(url)),
+		new u.CatchEscapedLinksPlugin((url: URL) => {
+			cb.onNewTab(url.href);
+			// Keep the escaped navigation inside Equinox.
+			return new URL(`/?open=${encodeURIComponent(url.href)}`, location.origin);
+		}),
+		new u.EventHandlerPlugin(),
+		new u.LinkHandlerPlugin((url: string) => cb.onNewTab(url)),
+	];
+	const frame: ScramFrame = ctrl.createFrame(element, { plugins });
+	element.addEventListener("load", () => cb.onLoad());
+	return frame;
+}
+
+/** Reads title and favicon from a proxied (same-origin) frame. Returns real (unproxied) favicon URL when possible. */
+export function readFrameMeta(element: HTMLIFrameElement): { title?: string; favicon?: string } {
+	try {
+		const doc = element.contentDocument;
+		if (!doc) return {};
+		const title = doc.title || undefined;
+		const link = doc.querySelector<HTMLLinkElement>('link[rel~="icon"]');
+		// The href property returns the proxied URL, which the service worker can load.
+		const favicon = link?.href || undefined;
+		return { title, favicon };
+	} catch {
+		return {};
+	}
+}
+
+export async function clearProxyData() {
+	const keys = await caches.keys();
+	await Promise.all(keys.filter((k) => !k.startsWith("equinox-shell-")).map((k) => caches.delete(k)));
+	const dbs = (await (indexedDB as any).databases?.()) || [];
+	await Promise.all(
+		dbs
+			.map((d: { name?: string }) => d.name)
+			.filter((n: string | undefined) => n && !n.startsWith("equinox"))
+			.map((n: string) => new Promise((r) => {
+				const req = indexedDB.deleteDatabase(n);
+				req.onsuccess = req.onerror = req.onblocked = () => r(null);
+			})),
+	);
+}
