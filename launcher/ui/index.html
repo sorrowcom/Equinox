@@ -10,19 +10,24 @@
 	<header class="top">
 		<div class="brand">
 			<svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
-				<defs><linearGradient id="r" x1="4" y1="32" x2="60" y2="32" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#aab6cc" /><stop offset="1" stop-color="#eadcc2" /></linearGradient></defs>
-				<circle cx="32" cy="32" r="21" stroke="url(#r)" stroke-width="4" fill="none" />
-				<circle cx="36.5" cy="28" r="18" fill="#060608" />
-				<path d="M8 44.5h48" stroke="url(#r)" stroke-width="2.5" stroke-linecap="round" />
+				<defs>
+					<linearGradient id="metal" x1="10" y1="10" x2="54" y2="54" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffffff" /><stop offset="0.5" stop-color="#9ea3ad" /><stop offset="1" stop-color="#ffffff" /></linearGradient>
+				</defs>
+				<circle class="ring" cx="32" cy="32" r="21" fill="none" stroke="url(#metal)" stroke-width="4.5" transform="rotate(-140 32 32)" />
+				<g class="blade">
+					<path d="M4 49.5 C 22 38, 39 26.5, 60 12.5" fill="none" stroke="#060608" stroke-width="5" stroke-linecap="round" />
+					<path d="M5.5 47.5 C 22 37.5, 38 27, 58.5 14.5 C 40 29.5, 24 40.5, 5.5 47.5 Z" fill="url(#metal)" />
+				</g>
 			</svg>
-			<span class="name">Equinox Launcher</span>
+			<span class="word" aria-label="Equinox"><span>E</span><span>q</span><span>u</span><span>i</span><span>n</span><span>o</span><span>x</span></span>
+			<span class="sub">Launcher</span>
 			<span class="ver" id="ver"></span>
 		</div>
 		<div id="update" class="update" hidden></div>
 	</header>
 
 	<main>
-		<section class="status" aria-live="polite">
+		<section class="status card" aria-live="polite">
 			<div class="state">
 				<span class="dot" id="dot"></span>
 				<div>
@@ -31,6 +36,7 @@
 				</div>
 			</div>
 			<div class="actions">
+				<select id="profile" aria-label="Profile" hidden></select>
 				<button id="open" class="primary" disabled>Open Equinox</button>
 				<button id="toggle">Stop server</button>
 				<button id="restart">Restart</button>
@@ -38,40 +44,82 @@
 		</section>
 
 		<section class="metrics" aria-label="Server metrics">
-			<div><span class="k">Health</span><span class="v" id="mHealth">–</span></div>
-			<div><span class="k">Uptime</span><span class="v" id="mUptime">–</span></div>
-			<div><span class="k">CPU</span><span class="v" id="mCpu">–</span></div>
-			<div><span class="k">Memory</span><span class="v" id="mMem">–</span></div>
-			<div><span class="k">Connections</span><span class="v" id="mConn">–</span></div>
+			<div class="card"><span class="k">Health</span><span class="v" id="mHealth">–</span></div>
+			<div class="card"><span class="k">Uptime</span><span class="v" id="mUptime">–</span></div>
+			<div class="card graph"><span class="k">CPU</span><span class="v" id="mCpu">–</span><svg id="gCpu" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"></svg></div>
+			<div class="card graph"><span class="k">Memory</span><span class="v" id="mMem">–</span><svg id="gMem" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"></svg></div>
+			<div class="card graph"><span class="k">Connections</span><span class="v" id="mConn">–</span><svg id="gConn" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"></svg></div>
 		</section>
 
-		<section class="urls">
+		<section class="urls card">
 			<h2>Addresses</h2>
 			<ul id="urls"><li class="empty">Available once the server is running.</li></ul>
+			<div class="token">
+				<span class="lbl">Dashboard token</span>
+				<span class="hint">Paste it in Equinox under Menu, Server dashboard. It changes every time the server starts.</span>
+				<button id="copyToken" class="ghost" disabled>Copy token</button>
+			</div>
 		</section>
 
 		<div class="split">
-			<section class="logs">
+			<section class="logs card">
 				<div class="row">
 					<h2>Logs</h2>
-					<label class="inline"><input type="checkbox" id="errorsOnly" /> Errors only</label>
-					<button id="openLogs" class="ghost">Open log folder</button>
+					<input id="logSearch" type="search" placeholder="Search logs" aria-label="Search logs" />
+					<select id="logLevel" aria-label="Show">
+						<option value="all">All</option>
+						<option value="warn">Warnings and errors</option>
+						<option value="error">Errors only</option>
+					</select>
+					<button id="copyLogs" class="ghost">Copy</button>
+					<button id="openLogs" class="ghost">Folder</button>
 				</div>
 				<pre id="log" tabindex="0" aria-label="Server log"></pre>
 			</section>
 
-			<section class="settings">
+			<section class="settings card">
 				<h2>Settings</h2>
 				<label>Port <input type="number" id="port" min="1024" max="65535" /></label>
 				<label class="inline"><input type="checkbox" id="lan" /> Listen on the local network</label>
 				<p class="hint">Other devices can open the page, but browsers only run Equinox's proxy over HTTPS or on localhost.</p>
 				<label class="inline"><input type="checkbox" id="autoStart" /> Start the server when the launcher opens</label>
+				<label class="inline"><input type="checkbox" id="autoRestart" /> Restart the server if it crashes</label>
 				<label class="inline"><input type="checkbox" id="openOnStart" /> Open Equinox in my browser after starting</label>
 				<label class="inline"><input type="checkbox" id="closeToTray" /> Keep running in the tray when closed</label>
 				<label class="inline"><input type="checkbox" id="checkUpdates" /> Check GitHub for new releases</label>
 				<p id="settingsNote" class="hint" hidden></p>
+
+				<h3>Profiles</h3>
+				<p class="hint">Save the port and network setting under a name, then switch from the top bar.</p>
+				<div class="row">
+					<input id="profileName" maxlength="40" placeholder="Profile name" aria-label="Profile name" />
+					<button id="saveProfile" class="ghost">Save</button>
+				</div>
+				<ul id="profiles" class="plain"></ul>
+
+				<h3>Settings backups</h3>
+				<div class="row">
+					<select id="backups" aria-label="Settings backups"></select>
+					<button id="restoreBackup" class="ghost">Restore</button>
+				</div>
 			</section>
 		</div>
+
+		<section class="help card">
+			<h2>Troubleshooting</h2>
+			<details>
+				<summary>Pages say "Equinox can't reach its server" or "The relay connection is blocked"</summary>
+				<p>Security software or a browser extension is stopping WebSocket connections to <code>/wisp/</code>. Allow localhost in your antivirus web shield or turn off the extension for this page, then reload.</p>
+			</details>
+			<details>
+				<summary>The server keeps stopping</summary>
+				<p>Look for the first error in the logs above. A port conflict is fixed by choosing another port; anything else, copy the logs into a GitHub issue.</p>
+			</details>
+			<details>
+				<summary>Other devices can't use the proxy</summary>
+				<p>Browsers only allow the proxy's service worker over HTTPS or on localhost. For other devices, put Equinox behind HTTPS (see the deployment guide on GitHub).</p>
+			</details>
+		</section>
 	</main>
 	<script src="ui.js"></script>
 </body>

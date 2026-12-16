@@ -2,7 +2,7 @@
 // ELECTRON_RUN_AS_NODE), restarts it after crashes, and feeds status, stats and logs to the UI.
 const { app, BrowserWindow, ipcMain, shell, Tray, Menu, nativeImage, clipboard } = require("electron");
 const { fork } = require("node:child_process");
-const { randomBytes } = require("node:crypto");
+const { randomBytes, createHash } = require("node:crypto");
 const fs = require("node:fs");
 const net = require("node:net");
 const os = require("node:os");
@@ -16,7 +16,8 @@ if (!app.requestSingleInstanceLock()) app.quit();
 const userDir = app.getPath("userData");
 const settingsFile = path.join(userDir, "settings.json");
 const logDir = path.join(userDir, "logs");
-const DEFAULTS = { port: 8080, lan: false, autoStart: true, openOnStart: false, closeToTray: true, checkUpdates: true };
+const DEFAULTS = { port: 8080, lan: false, autoStart: true, openOnStart: false, closeToTray: true, checkUpdates: true, autoRestart: true, profiles: [] };
+const backupDir = path.join(userDir, "config-backups");
 
 function loadSettings() {
 	try {
@@ -26,7 +27,40 @@ function loadSettings() {
 	}
 }
 let settings = loadSettings();
-const saveSettings = () => fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2));
+settings = { ...DEFAULTS, ...cleanSettings(settings) };
+// Every save keeps a timestamped copy (the last 10), so a bad change can be undone.
+function saveSettings() {
+	const json = JSON.stringify(settings, null, 2);
+	fs.writeFileSync(settingsFile, json);
+	try {
+		fs.mkdirSync(backupDir, { recursive: true });
+		fs.writeFileSync(path.join(backupDir, `settings-${Date.now()}.json`), json);
+		for (const f of listBackups().slice(10)) fs.rmSync(path.join(backupDir, f.file));
+	} catch {}
+}
+function listBackups() {
+	try {
+		return fs
+			.readdirSync(backupDir)
+			.filter((f) => /^settings-\d+\.json$/.test(f))
+			.map((f) => ({ file: f, at: Number(f.slice(9, -5)) }))
+			.sort((a, b) => b.at - a.at);
+	} catch {
+		return [];
+	}
+}
+/** Keeps only known keys with valid values, whatever the source (UI, profile or backup file). */
+function cleanSettings(patch) {
+	const clean = {};
+	if (Number.isInteger(patch.port) && patch.port >= 1024 && patch.port <= 65535) clean.port = patch.port;
+	for (const k of ["lan", "autoStart", "openOnStart", "closeToTray", "checkUpdates", "autoRestart"]) if (typeof patch[k] === "boolean") clean[k] = patch[k];
+	if (Array.isArray(patch.profiles))
+		clean.profiles = patch.profiles
+			.filter((p) => p && typeof p.name === "string" && Number.isInteger(p.port) && p.port >= 1024 && p.port <= 65535)
+			.slice(0, 12)
+			.map((p) => ({ name: p.name.slice(0, 40), port: p.port, lan: p.lan === true }));
+	return clean;
+}
 
 // Packaged: resources/server. Development: launcher/resources/server (npm run prepare-server).
 const serverRoot = app.isPackaged ? path.join(process.resourcesPath, "server") : path.join(__dirname, "..", "resources", "server");
@@ -84,7 +118,22 @@ function urls() {
 	return list;
 }
 
-function portFree(p, host) {
+/** True if something already accepts connections on the port (a bind test alone misses servers on 0.0.0.0 on Windows). */
+function portAnswers(p) {
+	return new Promise((resolve) => {
+		const c = net.connect({ port: p, host: "127.0.0.1" });
+		const done = (v) => (c.destroy(), resolve(v));
+		c.setTimeout(400, () => done(false));
+		c.once("connect", () => done(true));
+		c.once("error", () => done(false));
+	});
+}
+
+async function portFree(p, host) {
+	if (await portAnswers(p)) return false;
+	return bindable(p, host);
+}
+function bindable(p, host) {
 	return new Promise((resolve) => {
 		const s = net.createServer();
 		s.once("error", () => resolve(false));
@@ -132,6 +181,11 @@ async function start() {
 		if (child === proc) child = null;
 		port = null;
 		if (!wantRunning) return setState("stopped");
+		if (!settings.autoRestart) {
+			wantRunning = false;
+			log(`Server exited unexpectedly (${signal || `code ${code}`}). Automatic restart is off.`, "error");
+			return setState("crashed", "The server stopped unexpectedly. Automatic restart is off; start it again when you're ready.");
+		}
 		// Unexpected exit: restart with backoff, give up after 5 crashes in 2 minutes.
 		const now = Date.now();
 		crashes = crashes.filter((t) => now - t < 120_000).concat(now);
@@ -206,6 +260,37 @@ async function checkUpdate() {
 		return { ok: false, error: String(e.message || e) };
 	}
 }
+// Downloads the release file for this platform and its SHA256SUMS, and keeps the file only if the
+// hash matches. It is shown in its folder; the launcher never runs it.
+async function downloadUpdate() {
+	const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: "application/vnd.github+json", "User-Agent": "Equinox-Launcher" }, signal: AbortSignal.timeout(10000) });
+	if (!r.ok) throw new Error(`GitHub returned ${r.status}`);
+	const rel = await r.json();
+	const pattern = process.platform === "win32" ? (process.env.PORTABLE_EXECUTABLE_DIR ? /-portable-x64\.exe$/ : /-setup-x64\.exe$/) : process.platform === "darwin" ? /\.dmg$/ : /\.AppImage$/;
+	const assets = rel.assets || [];
+	const asset = assets.find((a) => pattern.test(a.name));
+	const sums = assets.find((a) => /^SHA256SUMS/.test(a.name));
+	if (!asset) throw new Error("This release has no file for your system.");
+	if (!sums) throw new Error("This release has no SHA256SUMS file, so the download can't be verified.");
+	const prefix = `https://github.com/${REPO}/releases/download/`;
+	if (!asset.browser_download_url.startsWith(prefix) || !sums.browser_download_url.startsWith(prefix)) throw new Error("Unexpected download address. Nothing was downloaded.");
+	if (!/^[\w.-]+$/.test(asset.name)) throw new Error("Unexpected file name. Nothing was downloaded.");
+	const sumText = await (await fetch(sums.browser_download_url, { signal: AbortSignal.timeout(15000) })).text();
+	const line = sumText.split(/\r?\n/).find((l) => l.trim().endsWith(asset.name));
+	const expected = line?.trim().split(/\s+/)[0]?.toLowerCase();
+	if (!expected || !/^[0-9a-f]{64}$/.test(expected)) throw new Error(`SHA256SUMS has no entry for ${asset.name}.`);
+	const res = await fetch(asset.browser_download_url, { signal: AbortSignal.timeout(15 * 60_000) });
+	if (!res.ok) throw new Error(`Download failed (${res.status}).`);
+	const buf = Buffer.from(await res.arrayBuffer());
+	const actual = createHash("sha256").update(buf).digest("hex");
+	if (actual !== expected) throw new Error("The download didn't match its published SHA-256 checksum, so it was discarded. Try again later.");
+	const dest = path.join(app.getPath("downloads"), asset.name);
+	fs.writeFileSync(dest, buf);
+	shell.showItemInFolder(dest);
+	log(`Downloaded ${asset.name}; SHA-256 matches the release's SHA256SUMS.`);
+	return { file: dest, sha256: actual };
+}
+
 function newer(a, b) {
 	const pa = a.split(".").map(Number), pb = b.split(".").map(Number);
 	for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
@@ -275,10 +360,55 @@ ipcMain.handle("copy", (_e, text) => clipboard.writeText(String(text)));
 ipcMain.handle("openLogs", () => shell.openPath(logDir));
 ipcMain.handle("openUrl", (_e, url) => /^https:\/\/github\.com\//.test(url) && shell.openExternal(url));
 ipcMain.handle("checkUpdate", () => checkUpdate());
+ipcMain.handle("downloadUpdate", async () => {
+	try {
+		return { ok: true, ...(await downloadUpdate()) };
+	} catch (e) {
+		log(`Update download: ${e.message || e}`, "warn");
+		return { ok: false, error: String(e.message || e) };
+	}
+});
+ipcMain.handle("copyToken", () => (clipboard.writeText(adminToken), true));
+ipcMain.handle("copyLogs", () => (clipboard.writeText(logs.map((l) => `${new Date(l.t).toISOString()} ${l.level.toUpperCase()} ${l.line}`).join("\n")), true));
+ipcMain.handle("listBackups", () => listBackups());
+ipcMain.handle("restoreBackup", (_e, file) => {
+	if (typeof file !== "string" || !/^settings-\d+\.json$/.test(file)) return { ok: false };
+	try {
+		const data = JSON.parse(fs.readFileSync(path.join(backupDir, file), "utf8"));
+		settings = { ...DEFAULTS, ...cleanSettings(data) };
+		saveSettings();
+		send("state", snapshot());
+		return { ok: true, needsRestart: state === "running" };
+	} catch {
+		return { ok: false };
+	}
+});
+ipcMain.handle("saveProfile", (_e, name) => {
+	const n = String(name || "").trim().slice(0, 40);
+	if (!n) return false;
+	settings.profiles = [...settings.profiles.filter((p) => p.name !== n), { name: n, port: settings.port, lan: settings.lan }].slice(-12);
+	saveSettings();
+	send("state", snapshot());
+	return true;
+});
+ipcMain.handle("deleteProfile", (_e, name) => {
+	settings.profiles = settings.profiles.filter((p) => p.name !== name);
+	saveSettings();
+	send("state", snapshot());
+});
+ipcMain.handle("applyProfile", async (_e, name) => {
+	const p = settings.profiles.find((x) => x.name === name);
+	if (!p) return false;
+	const changed = p.port !== settings.port || p.lan !== settings.lan;
+	settings = { ...settings, port: p.port, lan: p.lan };
+	saveSettings();
+	send("state", snapshot());
+	if (changed && state === "running") await restart();
+	return true;
+});
 ipcMain.handle("setSettings", async (_e, patch) => {
-	const clean = {};
-	if (Number.isInteger(patch.port) && patch.port >= 1024 && patch.port <= 65535) clean.port = patch.port;
-	for (const k of ["lan", "autoStart", "openOnStart", "closeToTray", "checkUpdates"]) if (typeof patch[k] === "boolean") clean[k] = patch[k];
+	const clean = cleanSettings(patch);
+	delete clean.profiles;
 	const needsRestart = ("port" in clean && clean.port !== settings.port) || ("lan" in clean && clean.lan !== settings.lan);
 	settings = { ...settings, ...clean };
 	saveSettings();
