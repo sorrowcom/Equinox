@@ -94,10 +94,18 @@ export async function createEquinoxServer(overrides = {}) {
 		fastify.register(fastifyStatic, { root, prefix, decorateReply: false, wildcard: true, ...extra });
 
 	// Scramjet runtime (versions pinned in package-lock; served locally, never fetched at runtime).
-	serve(distOf("@mercuryworkshop/scramjet"), "/scram/", { allowedPath: (p) => /^\/scramjet\.(js|wasm)$/.test(p) });
-	serve(distOf("@mercuryworkshop/scramjet-controller"), "/controller/", { allowedPath: (p) => /^\/controller\.(api|inject|sw)\.js$/.test(p) });
-	serve(distOf("@mercuryworkshop/scramjet-utils"), "/scramutils/", { allowedPath: (p) => p === "/scramjet-utils.js" });
-	serve(distOf("@mercuryworkshop/libcurl-transport"), "/libcurl/", { allowedPath: (p) => p === "/index.js" });
+	// A production build copies these into dist/runtime with .br/.gz copies (scripts/postbuild.js);
+	// without one (dev), they come straight from node_modules.
+	const built = existsSync(join(distDir, "runtime", "libcurl", "index.js"));
+	const runtime = (dir, pkg) => (built ? { root: join(distDir, "runtime", dir), preCompressed: true } : { root: distOf(pkg) });
+	const rt = (dir, pkg, allowedPath) => {
+		const { root, ...extra } = runtime(dir, pkg);
+		serve(root, `/${dir}/`, { allowedPath, ...extra });
+	};
+	rt("scram", "@mercuryworkshop/scramjet", (p) => /^\/scramjet\.(js|wasm)$/.test(p));
+	rt("controller", "@mercuryworkshop/scramjet-controller", (p) => /^\/controller\.(api|inject|sw)\.js$/.test(p));
+	rt("scramutils", "@mercuryworkshop/scramjet-utils", (p) => p === "/scramjet-utils.js");
+	rt("libcurl", "@mercuryworkshop/libcurl-transport", (p) => p === "/index.js");
 
 	const hasDist = existsSync(join(distDir, "index.html"));
 	if (hasDist) {
@@ -106,6 +114,7 @@ export async function createEquinoxServer(overrides = {}) {
 			prefix: "/",
 			wildcard: true,
 			cacheControl: false,
+			preCompressed: true,
 		});
 	}
 	fastify.addHook("onSend", async (req, reply) => {

@@ -4,7 +4,7 @@
   "description": "Equinox — a fast, secure, beautifully designed web proxy browser powered by Scramjet.",
   "scripts": {
     "dev": "node scripts/dev.js",
-    "build": "vite build",
+    "build": "vite build && node scripts/postbuild.js",
     "start": "node server/index.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "playwright test",
