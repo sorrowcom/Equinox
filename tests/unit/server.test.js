@@ -161,3 +161,10 @@ test("behind a trusted proxy, spoofed X-Forwarded-For entries cannot dodge the r
 	assert.deepEqual(codes.slice(0, 3), [200, 200, 200]);
 	assert.ok(codes.slice(3).every((c) => c === 429), `expected 429s, got ${codes}`);
 });
+
+test("relay prefers IPv4 so hosts with unroutable IPv6 still connect, and keeps private-IP blocking", async () => {
+	const { server: wisp } = await import("@mercuryworkshop/wisp-js/server");
+	assert.equal(wisp.options.dns_result_order, "ipv4first");
+	assert.equal(wisp.options.allow_private_ips, false);
+	assert.equal(wisp.options.allow_loopback_ips, false);
+});

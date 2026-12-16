@@ -45,3 +45,32 @@ export async function runDiagnostics(): Promise<DiagResult[]> {
 	}
 	return out;
 }
+
+export type Failure = { kind: "server" | "relay" | "site"; title: string; detail: string };
+
+/** Works out which link failed when a proxied page doesn't load: browser→server, browser→relay, or server→site. */
+export async function explainFailure(url: string, raw: string): Promise<Failure> {
+	const { checkServer } = await import("./status");
+	const { probeRelay } = await import("../proxy/engine");
+	let host = url;
+	try {
+		host = new URL(url).hostname;
+	} catch {}
+	if (!(await checkServer()))
+		return {
+			kind: "server",
+			title: "Equinox can't reach its server",
+			detail: "The page couldn't load because the Equinox server isn't answering. If you use the Equinox Launcher, check that the server shows Running, then try again.",
+		};
+	if (!(await probeRelay()))
+		return {
+			kind: "relay",
+			title: "The relay connection is blocked",
+			detail: "The Equinox server is running, but the browser couldn't open a WebSocket to its relay (/wisp/). A firewall, antivirus web shield, browser extension or reverse proxy may be blocking WebSockets. Allow WebSocket connections to this address, then try again.",
+		};
+	return {
+		kind: "site",
+		title: `The Equinox server couldn't connect to ${host}`,
+		detail: `The relay is working, but the server couldn't open a connection to ${host}. The site may be down, unreachable from the server's network, or on an address the relay refuses (local and private networks, and ports other than the allowed ones). Details: ${raw}`,
+	};
+}

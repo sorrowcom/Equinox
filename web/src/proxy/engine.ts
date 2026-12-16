@@ -61,8 +61,23 @@ export function serviceWorkerSupported() {
 async function registerSw(): Promise<ServiceWorker> {
 	if (!("serviceWorker" in navigator)) throw new Error("This browser does not support service workers, which Equinox needs to proxy pages.");
 	if (!window.isSecureContext) throw new Error("Service workers need HTTPS (or localhost). Open Equinox over HTTPS.");
-	const reg = await navigator.serviceWorker.register(PATHS.sw, { type: "classic", updateViaCache: "none", scope: "/" });
-	await navigator.serviceWorker.ready;
+	// A service worker left on this origin by another app (another proxy run on the same port, for
+	// example) would intercept Equinox's requests. Remove any registration that isn't ours.
+	const regs = await navigator.serviceWorker.getRegistrations().catch(() => [] as readonly ServiceWorkerRegistration[]);
+	await Promise.all(
+		regs.filter((r) => {
+			const w = r.active || r.waiting || r.installing;
+			return w && new URL(w.scriptURL).pathname !== PATHS.sw;
+		}).map((r) => r.unregister()),
+	);
+	let reg: ServiceWorkerRegistration;
+	try {
+		reg = await navigator.serviceWorker.register(PATHS.sw, { type: "classic", updateViaCache: "none", scope: "/" });
+	} catch (e) {
+		throw new Error(`The browser refused to start Equinox's service worker (${(e as Error).message}). Site data may be blocked for this address: allow cookies and site data for it, or leave private browsing mode.`);
+	}
+	const ready = await Promise.race([navigator.serviceWorker.ready, new Promise<null>((r) => setTimeout(() => r(null), 15_000))]);
+	if (!ready) throw new Error("Equinox's service worker didn't start within 15 seconds. Reload the page; if it keeps happening, run the connection check in Help.");
 	if (reg.active) return reg.active;
 	const sw = reg.installing || reg.waiting;
 	if (!sw) throw new Error("Service worker failed to install.");
@@ -78,7 +93,42 @@ async function registerSw(): Promise<ServiceWorker> {
 	return reg.active!;
 }
 
-function wispUrl() {
+/** Opens a WebSocket to the relay and waits for its first message. Resolves true if the relay answered. */
+export function probeRelay(timeoutMs = 5000): Promise<boolean> {
+	return new Promise((resolve) => {
+		let ws: WebSocket;
+		try {
+			ws = new WebSocket(wispUrl());
+		} catch {
+			return resolve(false);
+		}
+		ws.binaryType = "arraybuffer";
+		const done = (ok: boolean) => {
+			clearTimeout(t);
+			try {
+				ws.close();
+			} catch {}
+			resolve(ok);
+		};
+		const t = setTimeout(() => done(false), timeoutMs);
+		ws.onmessage = () => done(true);
+		ws.onerror = () => done(false);
+		ws.onclose = () => done(false);
+	});
+}
+
+/** If the frame is showing Scramjet's internal error page, returns its message. */
+export function frameError(element: HTMLIFrameElement): string | null {
+	try {
+		const text = element.contentDocument?.body?.innerText?.trim() || "";
+		const m = /^Internal Service Worker Error:?\s*([\s\S]{0,400})/.exec(text);
+		return m ? m[1].trim() || "Unknown error" : null;
+	} catch {
+		return null;
+	}
+}
+
+export function wispUrl() {
 	return `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}${PATHS.wisp}`;
 }
 

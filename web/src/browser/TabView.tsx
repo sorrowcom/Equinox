@@ -3,7 +3,8 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { RotateCw, ShieldAlert, ExternalLink, Moon } from "lucide-react";
-import { createFrame, readFrameMeta, type ScramFrame } from "../proxy/engine";
+import { createFrame, frameError, probeRelay, readFrameMeta, type ScramFrame } from "../proxy/engine";
+import { explainFailure, type Failure } from "../lib/diagnostics";
 import { useStore, type Tab } from "../state/store";
 import { HOME, hostOf, unproxy } from "../lib/url";
 import { registerFrame, setMuted, unregisterFrame } from "./frames";
@@ -17,6 +18,8 @@ function ProxyTab({ tab, active }: { tab: Tab; active: boolean }) {
 	const frameRef = useRef<ScramFrame | null>(null);
 	const navSeen = useRef(-1);
 	const [slow, setSlow] = useState(false);
+	const [failure, setFailure] = useState<Failure | null>(null);
+	const retried = useRef(false);
 	const update = useStore((s) => s.updateTab);
 
 	// Create the Scramjet frame once per mount.
@@ -36,9 +39,26 @@ function ProxyTab({ tab, active }: { tab: Tab; active: boolean }) {
 				S().newTab(url, { private: tab.private, after: id, background: false });
 			},
 			onLoad() {
-				const meta = readFrameMeta(el);
 				const t = S().tabs.find((x) => x.id === id);
 				if (!t) return;
+				const raw = frameError(el);
+				if (raw) {
+					S().updateTab(id, { loading: false, title: hostOf(t.url) || t.url });
+					// One automatic retry when the relay is healthy covers a dropped or restarting connection.
+					if (!retried.current) {
+						retried.current = true;
+						probeRelay(4000).then((ok) => {
+							if (ok) {
+								S().updateTab(id, { loading: true });
+								frameRef.current?.reload();
+							} else explainFailure(t.url, raw).then(setFailure);
+						});
+					} else explainFailure(t.url, raw).then(setFailure);
+					return;
+				}
+				retried.current = false;
+				setFailure(null);
+				const meta = readFrameMeta(el);
 				// Scramjet reports real URLs; load the icon through this frame's proxy prefix so it
 				// never contacts the site directly. Without <link rel=icon>, try /favicon.ico.
 				let favicon: string | undefined;
@@ -79,6 +99,8 @@ function ProxyTab({ tab, active }: { tab: Tab; active: boolean }) {
 		const f = frameRef.current;
 		if (!f || tab.navSeq === navSeen.current) return;
 		navSeen.current = tab.navSeq;
+		retried.current = false;
+		setFailure(null);
 		if (tab.url !== HOME) f.go(tab.url);
 	}, [tab.navSeq, tab.url]);
 
@@ -96,6 +118,20 @@ function ProxyTab({ tab, active }: { tab: Tab; active: boolean }) {
 			<iframe ref={ref} className="eqx-frame" title={tab.title} allow="autoplay; fullscreen; clipboard-write; encrypted-media; picture-in-picture" allowFullScreen />
 			<AnimatePresence>
 				{tab.error && <ErrorView key="err" title="Equinox couldn't start the proxy" detail={tab.error} onRetry={() => location.reload()} />}
+				{!tab.error && failure && (
+					<ErrorView
+						key="fail"
+						title={failure.title}
+						detail={failure.detail}
+						onRetry={() => {
+							setFailure(null);
+							retried.current = true;
+							update(tab.id, { loading: true });
+							frameRef.current?.reload();
+						}}
+						onDirect={() => openExternally(tab.id)}
+					/>
+				)}
 				{!tab.error && slow && tab.loading && (
 					<motion.div
 						key="slow"
@@ -119,17 +155,49 @@ function ProxyTab({ tab, active }: { tab: Tab; active: boolean }) {
 	);
 }
 
-export function ErrorView({ title, detail, onRetry }: { title: string; detail: string; onRetry: () => void }) {
+export function ErrorView({ title, detail, onRetry, onDirect }: { title: string; detail: string; onRetry: () => void; onDirect?: () => void }) {
 	return (
-		<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 grid place-items-center bg-void">
-			<div className="max-w-md px-6 text-center">
-				<ShieldAlert size={28} strokeWidth={1.5} className="mx-auto text-danger" />
-				<h2 className="mt-4 text-[17px] font-medium">{title}</h2>
-				<p className="mt-2 text-[13px] leading-relaxed text-silver">{detail}</p>
-				<button onClick={onRetry} className="mt-5 inline-flex items-center gap-2 rounded-[var(--radius-sm)] bg-corona px-3.5 py-1.5 text-[13px] font-medium text-void hover:bg-white">
-					<RotateCw size={14} /> Try again
-				</button>
-			</div>
+		<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.2 } }} className="absolute inset-0 grid place-items-center overflow-hidden bg-void">
+			{/* A slow eclipse behind the message: the ring dims as if the light were cut off. */}
+			<motion.div
+				aria-hidden="true"
+				className="absolute size-[420px] rounded-full"
+				style={{ boxShadow: "0 0 0 1px color-mix(in oklab, var(--color-danger) 30%, transparent), 0 0 120px -20px color-mix(in oklab, var(--color-danger) 35%, transparent)" }}
+				initial={{ scale: 0.7, opacity: 0 }}
+				animate={{ scale: 1, opacity: [0, 0.9, 0.5] }}
+				transition={{ duration: 1.6, ease: [0.16, 1, 0.3, 1] }}
+			/>
+			<motion.div aria-hidden="true" className="absolute size-[400px] rounded-full bg-void" initial={{ x: -60, y: 30 }} animate={{ x: 18, y: -10 }} transition={{ duration: 2.2, ease: [0.16, 1, 0.3, 1] }} />
+			<motion.div
+				role="alert"
+				className="relative max-w-md px-6 text-center"
+				initial="hidden"
+				animate="show"
+				variants={{ hidden: {}, show: { transition: { staggerChildren: 0.07, delayChildren: 0.15 } } }}
+			>
+				{[
+					<ShieldAlert key="i" size={26} strokeWidth={1.5} className="mx-auto text-danger" />,
+					<h2 key="t" className="mt-4 text-[17px] font-medium text-corona">{title}</h2>,
+					<p key="d" className="mt-2 text-[13px] leading-relaxed text-silver">{detail}</p>,
+					<div key="a" className="mt-5 flex flex-wrap justify-center gap-2">
+						<button onClick={onRetry} className="inline-flex items-center gap-2 rounded-[var(--radius-sm)] bg-corona px-3.5 py-1.5 text-[13px] font-medium text-void transition-transform hover:bg-white active:scale-95">
+							<RotateCw size={14} /> Try again
+						</button>
+						<button onClick={() => useStore.getState().setUI({ panel: "help" })} className="inline-flex items-center gap-2 rounded-[var(--radius-sm)] px-3.5 py-1.5 text-[13px] text-silver hairline transition-colors hover:text-corona">
+							Run connection check
+						</button>
+						{onDirect && (
+							<button onClick={onDirect} className="inline-flex items-center gap-2 rounded-[var(--radius-sm)] px-3.5 py-1.5 text-[13px] text-silver hairline transition-colors hover:text-corona">
+								<ExternalLink size={13} /> Open directly
+							</button>
+						)}
+					</div>,
+				].map((el, i) => (
+					<motion.div key={i} variants={{ hidden: { opacity: 0, y: 8, filter: "blur(4px)" }, show: { opacity: 1, y: 0, filter: "blur(0px)", transition: { duration: 0.5, ease: [0.16, 1, 0.3, 1] } } }}>
+						{el}
+					</motion.div>
+				))}
+			</motion.div>
 		</motion.div>
 	);
 }

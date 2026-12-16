@@ -32,6 +32,10 @@ export async function createEquinoxServer(overrides = {}) {
 		parse_real_ip: cfg.trustProxy,
 		...(cfg.dnsServers.length ? { dns_method: "resolve", dns_servers: cfg.dnsServers } : {}),
 		wisp_motd: null,
+		// One address is chosen per hostname. "verbatim" can pick an IPv6 address on networks that
+		// advertise IPv6 but can't route it, and the connection then fails ("could not connect").
+		// Browsers fall back to IPv4 there; this does the same. The private-IP filter still applies.
+		dns_result_order: "ipv4first",
 	});
 
 	const limiter = new RateLimiter(cfg.httpRatePerMin);
