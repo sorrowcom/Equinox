@@ -1,0 +1,98 @@
+{
+	"archive": {
+		"status": "works",
+		"note": "Loaded and rendered; interaction not checked"
+	},
+	"chess": {
+		"status": "partial",
+		"note": "Page loads, but its styles did not apply in testing"
+	},
+	"instagram": {
+		"status": "blocked",
+		"note": "Blank page: its login redirect did not render"
+	},
+	"threads": {
+		"status": "blocked",
+		"note": "Blank page after load"
+	},
+	"x": {
+		"status": "blocked",
+		"note": "Blank page after load"
+	},
+	"tiktok": {
+		"status": "partial",
+		"note": "Loads, then shows a slider puzzle check"
+	},
+	"wolfram": {
+		"status": "blocked",
+		"note": "Returned 403 Forbidden"
+	},
+	"imdb": {
+		"status": "blocked",
+		"note": "Shows a \"confirm you are human\" check (seen with a headless test browser)"
+	},
+	"itch": {
+		"status": "blocked",
+		"note": "Shows a Cloudflare security check (seen with a headless test browser)"
+	},
+	"genius": {
+		"status": "blocked",
+		"note": "Shows a Cloudflare security check (seen with a headless test browser)"
+	},
+	"vimeo": {
+		"status": "blocked",
+		"note": "Shows a Cloudflare security check (seen with a headless test browser)"
+	},
+	"google": {
+		"status": "partial",
+		"note": "Homepage loads; searches got Google's \"unusual traffic\" check"
+	},
+	"duckduckgo": {
+		"status": "partial",
+		"note": "Homepage loads; searches got DuckDuckGo's error page (418) in testing"
+	},
+	"brave": {
+		"status": "partial",
+		"note": "Homepage loads; searches returned a 500 error in testing"
+	},
+	"youtube": {
+		"status": "works",
+		"note": "Search results and video playback verified"
+	},
+	"twitch": {
+		"status": "works",
+		"note": "The front-page live player played video in testing"
+	},
+	"reddit": {
+		"status": "works",
+		"note": "Subreddit posts render; sign-in not checked"
+	},
+	"wikipedia": {
+		"status": "works",
+		"note": "Articles and search verified"
+	},
+	"discord": {
+		"status": "works",
+		"note": "Login page renders; signing in not checked"
+	},
+	"telegram": {
+		"status": "works",
+		"note": "QR login page renders; signing in not checked"
+	},
+	"pinterest": {
+		"status": "works",
+		"note": "Login page renders; signing in not checked"
+	},
+	"figma": {
+		"status": "partial",
+		"note": "Inconsistent: rendered in one test run, blank in another"
+	},
+	"lichess": {
+		"status": "partial",
+		"note": "Inconsistent: rendered in one test run, blank in another"
+	},
+	"netflix": {
+		"status": "works",
+		"note": "Landing page renders; playback uses DRM and is not expected to work"
+	}
+}

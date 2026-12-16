@@ -1,6 +1,6 @@
 // The website directory. `compat` records the result of the automated compatibility run
 // (tests/compat.spec.ts, see COMPATIBILITY.md); "untested" means no result has been recorded.
-import compat from "../data/compat.json";
+import compat from "../data/compat.json" with { type: "json" };
 
 export type Category = "entertainment" | "social" | "gaming" | "music" | "productivity" | "development" | "utilities" | "search";
 export type Compat = "works" | "partial" | "blocked" | "untested";

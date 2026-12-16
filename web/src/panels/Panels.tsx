@@ -168,7 +168,7 @@ export function BookmarksPanel({ open, onClose }: { open: boolean; onClose: () =
 }
 
 const COMPAT_UI = {
-	works: { I: ShieldCheck, cls: "text-ok", label: "Works" },
+	works: { I: ShieldCheck, cls: "text-ok", label: "Loads" },
 	partial: { I: TriangleAlert, cls: "text-warn", label: "Partial" },
 	blocked: { I: Ban, cls: "text-danger", label: "Doesn't work" },
 	untested: { I: CircleDashed, cls: "text-mute", label: "Not tested" },

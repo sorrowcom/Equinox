@@ -98,7 +98,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	accentB: "#eadcc2",
 	background: "globe",
 	backgroundImage: "",
-	searchEngine: "duckduckgo",
+	searchEngine: "startpage",
 	searchSuggestions: true,
 	startup: "restore",
 	intro: "first",

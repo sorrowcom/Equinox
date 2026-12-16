@@ -28,7 +28,7 @@ export function loadConfig(env = process.env) {
 		maxSocketsPerIp: int(env.EQUINOX_MAX_SOCKETS_PER_IP, 12),
 		maxSocketsTotal: int(env.EQUINOX_MAX_SOCKETS_TOTAL, 2000),
 		maxStreamsPerSocket: int(env.EQUINOX_MAX_STREAMS_PER_SOCKET, 256),
-		httpRatePerMin: int(env.EQUINOX_HTTP_RATE_PER_MIN, 600),
+		httpRatePerMin: int(env.EQUINOX_HTTP_RATE_PER_MIN, 2400),
 		idleSocketTimeoutMs: int(env.EQUINOX_IDLE_TIMEOUT_MS, 10 * 60_000),
 		// Destination policy for the wisp relay.
 		allowedPorts: list(env.EQUINOX_ALLOWED_PORTS).map(Number).filter(Boolean).length

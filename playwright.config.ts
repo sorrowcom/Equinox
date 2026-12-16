@@ -10,7 +10,7 @@ export default defineConfig({
 	use: { baseURL: `http://localhost:${PORT}`, trace: "retain-on-failure" },
 	webServer: {
 		command: "node server/index.js",
-		env: { PORT: String(PORT), HOST: "127.0.0.1", EQUINOX_LOG_LEVEL: "silent" },
+		env: { PORT: String(PORT), HOST: "127.0.0.1", EQUINOX_LOG_LEVEL: "silent", EQUINOX_HTTP_RATE_PER_MIN: "100000" },
 		url: `http://localhost:${PORT}/api/health`,
 		reuseExistingServer: !process.env.CI,
 	},

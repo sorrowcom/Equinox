@@ -1,1 +1,307 @@
-{}
+{
+	"amazon": {
+		"status": "works",
+		"note": "Loaded and rendered; sign-in, playback and interaction not checked",
+		"testedAt": "2026-12-16"
+	},
+	"applemusic": {
+		"status": "works",
+		"note": "Loaded and rendered; sign-in, playback and interaction not checked",
+		"testedAt": "2026-12-16"
+	},
+	"archive": {
+		"status": "works",
+		"note": "Loaded and rendered; interaction not checked",
+		"testedAt": "2026-12-16"
+	},
+	"bandcamp": {
+		"status": "works",
+		"note": "Loaded and rendered; sign-in, playback and interaction not checked",
+		"testedAt": "2026-12-16"
+	},
+	"bluesky": {
+		"status": "works",
+		"note": "Loaded and rendered; sign-in, playback and interaction not checked",
+		"testedAt": "2026-12-16"
+	},
+	"brave": {
+		"status": "partial",
+		"note": "Homepage loads; searches returned a 500 error in testing",
+		"testedAt": "2026-12-16"
+	},
+	"canva": {
+		"status": "works",
+		"note": "Loaded and rendered; sign-in, playback and interaction not checked",
+		"testedAt": "2026-12-16"
+	},
+	"chatgpt": {
+		"status": "works",
+		"note": "Loaded and rendered; sign-in, playback and interaction not checked",
+		"testedAt": "2026-12-16"
+	},
+	"chess": {
+		"status": "partial",
+		"note": "Page loads, but its styles did not apply in testing",
+		"testedAt": "2026-12-16"
+	},
+	"codesandbox": {
+		"status": "works",
+		"note": "Loaded and rendered; sign-in, playback and interaction not checked",
+		"testedAt": "2026-12-16"
+	},
+	"crunchyroll": {
+		"status": "works",
+		"note": "Loaded and rendered; sign-in, playback and interaction not checked",
+		"testedAt": "2026-12-16"
+	},
+	"dailymotion": {
+		"status": "works",
+		"note": "Loaded and rendered; sign-in, playback and interaction not checked",
+		"testedAt": "2026-12-16"
+	},
+	"deepl": {
+		"status": "works",
+		"note": "Loaded and rendered; sign-in, playback and interaction not checked",
+		"testedAt": "2026-12-16"
+	},
+	"deezer": {
+		"status": "works",
+		"note": "Loaded and rendered; sign-in, playback and interaction not checked",
+		"testedAt": "2026-12-16"
+	},
+	"discord": {
+		"status": "works",
+		"note": "Login page renders; signing in not checked",
+		"testedAt": "2026-12-16"
+	},
+	"duckduckgo": {
+		"status": "partial",
+		"note": "Homepage loads; searches got DuckDuckGo's error page (418) in testing",
+		"testedAt": "2026-12-16"
+	},
+	"duolingo": {
+		"status": "works",
+		"note": "Loaded and rendered; sign-in, playback and interaction not checked",
+		"testedAt": "2026-12-16"
+	},
+	"epic": {
+		"status": "works",
+		"note": "Loaded and rendered; sign-in, playback and interaction not checked",
+		"testedAt": "2026-12-16"
+	},
+	"excalidraw": {
+		"status": "works",
+		"note": "Loaded and rendered; sign-in, playback and interaction not checked",
+		"testedAt": "2026-12-16"
+	},
+	"figma": {
+		"status": "partial",
+		"note": "Inconsistent: rendered in one test run, blank in another",
+		"testedAt": "2026-12-16"
+	},
+	"genius": {
+		"status": "blocked",
+		"note": "Shows a Cloudflare security check (seen with a headless test browser)",
+		"testedAt": "2026-12-16"
+	},
+	"github": {
+		"status": "works",
+		"note": "Loaded and rendered; sign-in, playback and interaction not checked",
+		"testedAt": "2026-12-16"
+	},
+	"gitlab": {
+		"status": "works",
+		"note": "Loaded and rendered; sign-in, playback and interaction not checked",
+		"testedAt": "2026-12-16"
+	},
+	"google": {
+		"status": "partial",
+		"note": "Homepage loads; searches got Google's \"unusual traffic\" check",
+		"testedAt": "2026-12-16"
+	},
+	"hn": {
+		"status": "works",
+		"note": "Loaded and rendered; sign-in, playback and interaction not checked",
+		"testedAt": "2026-12-16"
+	},
+	"imdb": {
+		"status": "blocked",
+		"note": "Shows a \"confirm you are human\" check (seen with a headless test browser)",
+		"testedAt": "2026-12-16"
+	},
+	"instagram": {
+		"status": "blocked",
+		"note": "Blank page: its login redirect did not render",
+		"testedAt": "2026-12-16"
+	},
+	"itch": {
+		"status": "blocked",
+		"note": "Shows a Cloudflare security check (seen with a headless test browser)",
+		"testedAt": "2026-12-16"
+	},
+	"khan": {
+		"status": "works",
+		"note": "Loaded and rendered; sign-in, playback and interaction not checked",
+		"testedAt": "2026-12-16"
+	},
+	"kick": {
+		"status": "works",
+		"note": "Loaded and rendered; sign-in, playback and interaction not checked",
+		"testedAt": "2026-12-16"
+	},
+	"lastfm": {
+		"status": "works",
+		"note": "Loaded and rendered; sign-in, playback and interaction not checked",
+		"testedAt": "2026-12-16"
+	},
+	"lichess": {
+		"status": "partial",
+		"note": "Inconsistent: rendered in one test run, blank in another",
+		"testedAt": "2026-12-16"
+	},
+	"mdn": {
+		"status": "works",
+		"note": "Loaded and rendered; sign-in, playback and interaction not checked",
+		"testedAt": "2026-12-16"
+	},
+	"netflix": {
+		"status": "works",
+		"note": "Landing page renders; playback uses DRM and is not expected to work",
+		"testedAt": "2026-12-16"
+	},
+	"newgrounds": {
+		"status": "works",
+		"note": "Loaded and rendered; sign-in, playback and interaction not checked",
+		"testedAt": "2026-12-16"
+	},
+	"notion": {
+		"status": "works",
+		"note": "Loaded and rendered; sign-in, playback and interaction not checked",
+		"testedAt": "2026-12-16"
+	},
+	"npm": {
+		"status": "works",
+		"note": "Loaded and rendered; sign-in, playback and interaction not checked",
+		"testedAt": "2026-12-16"
+	},
+	"osm": {
+		"status": "works",
+		"note": "Loaded and rendered; sign-in, playback and interaction not checked",
+		"testedAt": "2026-12-16"
+	},
+	"photopea": {
+		"status": "works",
+		"note": "Loaded and rendered; sign-in, playback and interaction not checked",
+		"testedAt": "2026-12-16"
+	},
+	"pinterest": {
+		"status": "works",
+		"note": "Login page renders; signing in not checked",
+		"testedAt": "2026-12-16"
+	},
+	"reddit": {
+		"status": "works",
+		"note": "Subreddit posts render; sign-in not checked",
+		"testedAt": "2026-12-16"
+	},
+	"replit": {
+		"status": "works",
+		"note": "Loaded and rendered; sign-in, playback and interaction not checked",
+		"testedAt": "2026-12-16"
+	},
+	"roblox": {
+		"status": "works",
+		"note": "Loaded and rendered; sign-in, playback and interaction not checked",
+		"testedAt": "2026-12-16"
+	},
+	"soundcloud": {
+		"status": "works",
+		"note": "Loaded and rendered; sign-in, playback and interaction not checked",
+		"testedAt": "2026-12-16"
+	},
+	"speedtest": {
+		"status": "works",
+		"note": "Loaded and rendered; sign-in, playback and interaction not checked",
+		"testedAt": "2026-12-16"
+	},
+	"spotify": {
+		"status": "works",
+		"note": "Loaded and rendered; sign-in, playback and interaction not checked",
+		"testedAt": "2026-12-16"
+	},
+	"stackoverflow": {
+		"status": "works",
+		"note": "Loaded and rendered; sign-in, playback and interaction not checked",
+		"testedAt": "2026-12-16"
+	},
+	"steam": {
+		"status": "works",
+		"note": "Loaded and rendered; sign-in, playback and interaction not checked",
+		"testedAt": "2026-12-16"
+	},
+	"telegram": {
+		"status": "works",
+		"note": "QR login page renders; signing in not checked",
+		"testedAt": "2026-12-16"
+	},
+	"threads": {
+		"status": "blocked",
+		"note": "Blank page after load",
+		"testedAt": "2026-12-16"
+	},
+	"tiktok": {
+		"status": "partial",
+		"note": "Loads, then shows a slider puzzle check",
+		"testedAt": "2026-12-16"
+	},
+	"translate": {
+		"status": "works",
+		"note": "Loaded and rendered; sign-in, playback and interaction not checked",
+		"testedAt": "2026-12-16"
+	},
+	"trello": {
+		"status": "works",
+		"note": "Loaded and rendered; sign-in, playback and interaction not checked",
+		"testedAt": "2026-12-16"
+	},
+	"tumblr": {
+		"status": "works",
+		"note": "Loaded and rendered; sign-in, playback and interaction not checked",
+		"testedAt": "2026-12-16"
+	},
+	"twitch": {
+		"status": "works",
+		"note": "The front-page live player played video in testing",
+		"testedAt": "2026-12-16"
+	},
+	"vimeo": {
+		"status": "blocked",
+		"note": "Shows a Cloudflare security check (seen with a headless test browser)",
+		"testedAt": "2026-12-16"
+	},
+	"w3schools": {
+		"status": "works",
+		"note": "Loaded and rendered; sign-in, playback and interaction not checked",
+		"testedAt": "2026-12-16"
+	},
+	"wikipedia": {
+		"status": "works",
+		"note": "Articles and search verified",
+		"testedAt": "2026-12-16"
+	},
+	"wolfram": {
+		"status": "blocked",
+		"note": "Returned 403 Forbidden",
+		"testedAt": "2026-12-16"
+	},
+	"x": {
+		"status": "blocked",
+		"note": "Blank page after load",
+		"testedAt": "2026-12-16"
+	},
+	"youtube": {
+		"status": "works",
+		"note": "Search results and video playback verified",
+		"testedAt": "2026-12-16"
+	}
+}

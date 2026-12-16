@@ -1,0 +1,138 @@
+# Website compatibility
+
+Equinox shows a badge next to directory sites and in the toolbar. That badge comes from
+`web/src/data/compat.json`, which is produced by an automated test run plus a manual review of its
+screenshots. This page explains what the labels mean, how they were measured and where the
+measurements fall short.
+
+## What the labels mean
+
+| Label | Meaning |
+| --- | --- |
+| **Loads** | The page finished loading through the proxy and rendered real content within 10 seconds. Unless the note says otherwise, signing in, media playback and deeper interaction were **not** checked. |
+| **Partial** | The page loaded, but something visible was wrong: missing styles, a puzzle check, a blank page in some runs, or search that failed. |
+| **Doesn't work** | Blank page, an error such as 403, or a bot check that covers the page. |
+| **Not tested** | No result recorded. Custom shortcuts are always in this state. |
+
+## How it was tested
+
+- Run on 2026-12-16 (UTC), on Windows 11. The server was on localhost and the relay egressed from a residential connection.
+- Browser: Playwright's headless Chromium 160. Each site got a fresh browser context: no cookies and no sign-in.
+- Each site was opened by typing its URL into the Equinox address bar. The page loaded through Scramjet and the Wisp relay, exactly as a user's page would.
+- After the frame's load event, the runner waited 10 seconds. It then read the page title and visible text, and saved a screenshot.
+- Every screenshot was reviewed by eye. Corrections live in `tests/compat-overrides.json`, so each change from the automated verdict is visible in version control.
+
+### Deeper checks (`tests/e2e/compat-deep.spec.ts`)
+
+| Check | Result |
+| --- | --- |
+| YouTube search | Pass: 8 video results rendered |
+| YouTube video playback | Pass: 12.1 s (later 11.8 s) of playback in 12 s |
+| Twitch live player | Pass: 5.5 s of playback |
+| Reddit subreddit | Pass: posts rendered |
+| Wikipedia search | Pass |
+| Startpage search | Pass: relevant results |
+| Bing search | Results rendered (screenshot reviewed) |
+| Google search | Fail: Google's "unusual traffic" check |
+| DuckDuckGo search | Fail: DuckDuckGo error page 418 |
+| Brave Search | Fail: HTTP 500 page |
+
+Because of these results, **Startpage is the default search engine.** You can change it in
+Settings → Browsing.
+
+## Known limits of these results
+
+- **Headless browser.** The test browser identifies itself as `HeadlessChrome`. Some bot checks
+  (IMDb, itch.io, Genius, Vimeo, and probably the DuckDuckGo 418) may be reacting to that rather
+  than to the proxy. Results in a normal browser are **untested**. They may be better, but they
+  have not been measured.
+- **The relay's IP address matters.** Sites judge the server's IP address, not yours. A hosted
+  deployment on a datacenter IP will likely see more bot checks than these localhost runs did.
+- **Results change.** Sites change their front ends and bot defences often, so treat the date
+  above as the expiry date.
+- **Flaky sites.** Figma and Lichess rendered in one run and were blank in another. Both are
+  marked Partial.
+- **Not covered:** signing in, payments, DRM video (Netflix playback is not expected to work),
+  WebRTC calls, file uploads and downloads, and pop-up OAuth flows.
+
+## Re-running
+
+```powershell
+npm run build
+npx playwright test compat.spec --project=compat --workers=3
+npx playwright test compat-deep --project=compat
+node scripts/compat-merge.js
+```
+
+Raw results and screenshots are written to `compat-results/` (git-ignored). Review the
+screenshots, record any corrections in `tests/compat-overrides.json`, and run the merge again.
+
+## Current results
+
+Sorted by label. The notes are copied from `web/src/data/compat.json`.
+
+<!-- compat-table -->
+
+| Site | Label | Note |
+| --- | --- | --- |
+| Amazon | Loads | Loaded and rendered; sign-in, playback and interaction not checked |
+| Apple Music | Loads | Loaded and rendered; sign-in, playback and interaction not checked |
+| Bandcamp | Loads | Loaded and rendered; sign-in, playback and interaction not checked |
+| Bluesky | Loads | Loaded and rendered; sign-in, playback and interaction not checked |
+| Canva | Loads | Loaded and rendered; sign-in, playback and interaction not checked |
+| ChatGPT | Loads | Loaded and rendered; sign-in, playback and interaction not checked |
+| CodeSandbox | Loads | Loaded and rendered; sign-in, playback and interaction not checked |
+| Crunchyroll | Loads | Loaded and rendered; sign-in, playback and interaction not checked |
+| Dailymotion | Loads | Loaded and rendered; sign-in, playback and interaction not checked |
+| DeepL | Loads | Loaded and rendered; sign-in, playback and interaction not checked |
+| Deezer | Loads | Loaded and rendered; sign-in, playback and interaction not checked |
+| Discord | Loads | Login page renders; signing in not checked |
+| Duolingo | Loads | Loaded and rendered; sign-in, playback and interaction not checked |
+| Epic Games | Loads | Loaded and rendered; sign-in, playback and interaction not checked |
+| Excalidraw | Loads | Loaded and rendered; sign-in, playback and interaction not checked |
+| GitHub | Loads | Loaded and rendered; sign-in, playback and interaction not checked |
+| GitLab | Loads | Loaded and rendered; sign-in, playback and interaction not checked |
+| Google Translate | Loads | Loaded and rendered; sign-in, playback and interaction not checked |
+| Hacker News | Loads | Loaded and rendered; sign-in, playback and interaction not checked |
+| Internet Archive | Loads | Loaded and rendered; interaction not checked |
+| Khan Academy | Loads | Loaded and rendered; sign-in, playback and interaction not checked |
+| Kick | Loads | Loaded and rendered; sign-in, playback and interaction not checked |
+| Last.fm | Loads | Loaded and rendered; sign-in, playback and interaction not checked |
+| MDN Web Docs | Loads | Loaded and rendered; sign-in, playback and interaction not checked |
+| Netflix | Loads | Landing page renders; playback uses DRM and is not expected to work |
+| Newgrounds | Loads | Loaded and rendered; sign-in, playback and interaction not checked |
+| Notion | Loads | Loaded and rendered; sign-in, playback and interaction not checked |
+| npm | Loads | Loaded and rendered; sign-in, playback and interaction not checked |
+| OpenStreetMap | Loads | Loaded and rendered; sign-in, playback and interaction not checked |
+| Photopea | Loads | Loaded and rendered; sign-in, playback and interaction not checked |
+| Pinterest | Loads | Login page renders; signing in not checked |
+| Reddit | Loads | Subreddit posts render; sign-in not checked |
+| Replit | Loads | Loaded and rendered; sign-in, playback and interaction not checked |
+| Roblox | Loads | Loaded and rendered; sign-in, playback and interaction not checked |
+| SoundCloud | Loads | Loaded and rendered; sign-in, playback and interaction not checked |
+| Speedtest | Loads | Loaded and rendered; sign-in, playback and interaction not checked |
+| Spotify | Loads | Loaded and rendered; sign-in, playback and interaction not checked |
+| Stack Overflow | Loads | Loaded and rendered; sign-in, playback and interaction not checked |
+| Steam | Loads | Loaded and rendered; sign-in, playback and interaction not checked |
+| Telegram | Loads | QR login page renders; signing in not checked |
+| Trello | Loads | Loaded and rendered; sign-in, playback and interaction not checked |
+| Tumblr | Loads | Loaded and rendered; sign-in, playback and interaction not checked |
+| Twitch | Loads | The front-page live player played video in testing |
+| W3Schools | Loads | Loaded and rendered; sign-in, playback and interaction not checked |
+| Wikipedia | Loads | Articles and search verified |
+| YouTube | Loads | Search results and video playback verified |
+| Brave Search | Partial | Homepage loads; searches returned a 500 error in testing |
+| Chess.com | Partial | Page loads, but its styles did not apply in testing |
+| DuckDuckGo | Partial | Homepage loads; searches got DuckDuckGo's error page (418) in testing |
+| Figma | Partial | Inconsistent: rendered in one test run, blank in another |
+| Google | Partial | Homepage loads; searches got Google's "unusual traffic" check |
+| Lichess | Partial | Inconsistent: rendered in one test run, blank in another |
+| TikTok | Partial | Loads, then shows a slider puzzle check |
+| Genius | Doesn't work | Shows a Cloudflare security check (seen with a headless test browser) |
+| IMDb | Doesn't work | Shows a "confirm you are human" check (seen with a headless test browser) |
+| Instagram | Doesn't work | Blank page: its login redirect did not render |
+| itch.io | Doesn't work | Shows a Cloudflare security check (seen with a headless test browser) |
+| Threads | Doesn't work | Blank page after load |
+| Vimeo | Doesn't work | Shows a Cloudflare security check (seen with a headless test browser) |
+| Wolfram Alpha | Doesn't work | Returned 403 Forbidden |
+| X | Doesn't work | Blank page after load |

@@ -5,12 +5,12 @@ export const INTERNAL = ["home", "settings", "history", "bookmarks", "help", "di
 export type InternalPage = (typeof INTERNAL)[number];
 
 export const SEARCH_ENGINES = {
-	duckduckgo: { name: "DuckDuckGo", url: "https://duckduckgo.com/?q=%s", suggest: true },
-	brave: { name: "Brave Search", url: "https://search.brave.com/search?q=%s", suggest: true },
-	bing: { name: "Bing", url: "https://www.bing.com/search?q=%s", suggest: true },
-	startpage: { name: "Startpage", url: "https://www.startpage.com/do/search?q=%s", suggest: false },
-	google: { name: "Google", url: "https://www.google.com/search?q=%s", suggest: true },
-	wikipedia: { name: "Wikipedia", url: "https://en.wikipedia.org/w/index.php?search=%s", suggest: false },
+	startpage: { name: "Startpage", url: "https://www.startpage.com/do/search?q=%s" },
+	bing: { name: "Bing", url: "https://www.bing.com/search?q=%s" },
+	duckduckgo: { name: "DuckDuckGo", url: "https://duckduckgo.com/?q=%s" },
+	brave: { name: "Brave Search", url: "https://search.brave.com/search?q=%s" },
+	google: { name: "Google", url: "https://www.google.com/search?q=%s" },
+	wikipedia: { name: "Wikipedia", url: "https://en.wikipedia.org/w/index.php?search=%s" },
 } as const;
 export type SearchEngineId = keyof typeof SEARCH_ENGINES;
 

@@ -47,7 +47,7 @@ function CompatBadge({ url }: { url: string }) {
 	const c = compatOf(site.id);
 	if (c.status === "untested") return null;
 	const map = {
-		works: { I: ShieldCheck, cls: "text-ok", text: `${site.name} passed Equinox's compatibility test` },
+		works: { I: ShieldCheck, cls: "text-ok", text: `${site.name} loaded in Equinox's compatibility test${c.testedAt ? ` (${c.testedAt})` : ""}. ${c.note || ""}` },
 		partial: { I: TriangleAlert, cls: "text-warn", text: `${site.name}: ${c.note || "some features may not work"}` },
 		blocked: { I: Ban, cls: "text-danger", text: `${site.name}: ${c.note || "does not work through the proxy"}` },
 	} as const;
