@@ -26,24 +26,24 @@ export const CATEGORIES: { id: Category; name: string }[] = [
 ];
 
 export const SITES: Site[] = [
-	{ id: "youtube", name: "YouTube", url: "https://www.youtube.com", icon: "siYoutube", category: "entertainment", quick: true },
-	{ id: "tiktok", name: "TikTok", url: "https://www.tiktok.com", icon: "siTiktok", category: "social", quick: true },
-	{ id: "twitch", name: "Twitch", url: "https://www.twitch.tv", icon: "siTwitch", category: "entertainment", quick: true },
-	{ id: "discord", name: "Discord", url: "https://discord.com/app", icon: "siDiscord", category: "social", quick: true },
-	{ id: "spotify", name: "Spotify", url: "https://open.spotify.com", icon: "siSpotify", category: "music", quick: true },
-	{ id: "reddit", name: "Reddit", url: "https://www.reddit.com", icon: "siReddit", category: "social", quick: true },
-	{ id: "instagram", name: "Instagram", url: "https://www.instagram.com", icon: "siInstagram", category: "social", quick: true },
-	{ id: "x", name: "X", url: "https://x.com", icon: "siX", category: "social", quick: true },
+	{ id: "youtube", name: "YouTube", url: "https://www.youtube.com", icon: "siYoutube", category: "entertainment" },
+	{ id: "tiktok", name: "TikTok", url: "https://www.tiktok.com", icon: "siTiktok", category: "social" },
+	{ id: "twitch", name: "Twitch", url: "https://www.twitch.tv", icon: "siTwitch", category: "entertainment" },
+	{ id: "discord", name: "Discord", url: "https://discord.com/app", icon: "siDiscord", category: "social" },
+	{ id: "spotify", name: "Spotify", url: "https://open.spotify.com", icon: "siSpotify", category: "music" },
+	{ id: "reddit", name: "Reddit", url: "https://www.reddit.com", icon: "siReddit", category: "social" },
+	{ id: "instagram", name: "Instagram", url: "https://www.instagram.com", icon: "siInstagram", category: "social" },
+	{ id: "x", name: "X", url: "https://x.com", icon: "siX", category: "social" },
 	{ id: "netflix", name: "Netflix", url: "https://www.netflix.com", icon: "siNetflix", category: "entertainment" },
 	{ id: "pinterest", name: "Pinterest", url: "https://www.pinterest.com", icon: "siPinterest", category: "social" },
 	{ id: "soundcloud", name: "SoundCloud", url: "https://soundcloud.com", icon: "siSoundcloud", category: "music" },
 	{ id: "github", name: "GitHub", url: "https://github.com", icon: "siGithub", category: "development", quick: true },
 	{ id: "google", name: "Google", url: "https://www.google.com", icon: "siGoogle", category: "search" },
-	{ id: "chatgpt", name: "ChatGPT", url: "https://chatgpt.com", icon: "/brand/chatgpt.svg", category: "productivity", quick: true },
+	{ id: "chatgpt", name: "ChatGPT", url: "https://chatgpt.com", icon: "/brand/chatgpt.svg", category: "productivity" },
 	{ id: "wikipedia", name: "Wikipedia", url: "https://en.wikipedia.org", icon: "siWikipedia", category: "search", quick: true },
 	{ id: "steam", name: "Steam", url: "https://store.steampowered.com", icon: "siSteam", category: "gaming" },
 	{ id: "roblox", name: "Roblox", url: "https://www.roblox.com", icon: "siRoblox", category: "gaming" },
-	{ id: "chess", name: "Chess.com", url: "https://www.chess.com", icon: "siChessdotcom", category: "gaming", quick: true },
+	{ id: "chess", name: "Chess.com", url: "https://www.chess.com", icon: "siChessdotcom", category: "gaming" },
 	{ id: "crunchyroll", name: "Crunchyroll", url: "https://www.crunchyroll.com", icon: "siCrunchyroll", category: "entertainment" },
 	{ id: "amazon", name: "Amazon", url: "https://www.amazon.com", icon: "/brand/amazon.ico", category: "utilities" },
 	{ id: "kick", name: "Kick", url: "https://kick.com", icon: "siKick", category: "entertainment" },
@@ -51,7 +51,7 @@ export const SITES: Site[] = [
 	{ id: "gitlab", name: "GitLab", url: "https://gitlab.com", icon: "siGitlab", category: "development" },
 	{ id: "telegram", name: "Telegram", url: "https://web.telegram.org", icon: "siTelegram", category: "social" },
 	{ id: "canva", name: "Canva", url: "https://www.canva.com", icon: "/brand/canva.ico", category: "productivity" },
-	{ id: "photopea", name: "Photopea", url: "https://www.photopea.com", icon: "siPhotopea", category: "productivity", quick: true },
+	{ id: "photopea", name: "Photopea", url: "https://www.photopea.com", icon: "siPhotopea", category: "productivity" },
 	{ id: "bandcamp", name: "Bandcamp", url: "https://bandcamp.com", icon: "siBandcamp", category: "music" },
 	{ id: "applemusic", name: "Apple Music", url: "https://music.apple.com", icon: "siApplemusic", category: "music" },
 	// Extended directory
@@ -77,9 +77,10 @@ export const SITES: Site[] = [
 	{ id: "duolingo", name: "Duolingo", url: "https://www.duolingo.com", icon: "siDuolingo", category: "productivity" },
 	{ id: "khan", name: "Khan Academy", url: "https://www.khanacademy.org", icon: "siKhanacademy", category: "productivity" },
 	{ id: "stackoverflow", name: "Stack Overflow", url: "https://stackoverflow.com", icon: "siStackoverflow", category: "development" },
-	{ id: "mdn", name: "MDN Web Docs", url: "https://developer.mozilla.org", icon: "siMdnwebdocs", category: "development" },
+	{ id: "mdn", name: "MDN", url: "https://developer.mozilla.org", icon: "siMdnwebdocs", category: "development", quick: true },
 	{ id: "npm", name: "npm", url: "https://www.npmjs.com", icon: "siNpm", category: "development" },
-	{ id: "hn", name: "Hacker News", url: "https://news.ycombinator.com", icon: "siYcombinator", category: "development" },
+	{ id: "hn", name: "Hacker News", url: "https://news.ycombinator.com", icon: "siYcombinator", category: "development", quick: true },
+	{ id: "python", name: "Python", url: "https://www.python.org", icon: "siPython", category: "development", quick: true },
 	{ id: "replit", name: "Replit", url: "https://replit.com", icon: "siReplit", category: "development" },
 	{ id: "codesandbox", name: "CodeSandbox", url: "https://codesandbox.io", icon: "siCodesandbox", category: "development" },
 	{ id: "w3schools", name: "W3Schools", url: "https://www.w3schools.com", icon: "siW3schools", category: "development" },
@@ -92,6 +93,11 @@ export const SITES: Site[] = [
 
 type CompatEntry = { status: Compat; note?: string; testedAt?: string };
 const results = compat as Record<string, CompatEntry>;
+
+/** The "Popular" collection on the home page, in display order. */
+export const POPULAR = ["youtube", "tiktok", "twitch", "discord", "spotify", "reddit", "instagram", "x", "netflix", "kick", "soundcloud", "github", "chatgpt", "roblox", "steam", "crunchyroll", "pinterest", "google", "canva", "photopea", "wikipedia", "vimeo", "applemusic", "bandcamp"];
+/** Default quick access, in display order. */
+export const DEFAULT_QUICK = ["wikipedia", "github", "hn", "mdn", "python"];
 
 export function compatOf(id: string): CompatEntry {
 	return results[id] || { status: "untested" };

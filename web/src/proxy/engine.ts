@@ -26,7 +26,6 @@ const PATHS = {
 };
 
 let controller: any = null;
-let privateController: any = null;
 let starting: Promise<any> | null = null;
 let state: EngineState = "idle";
 let lastError = "";
@@ -166,30 +165,40 @@ export async function startEngine(): Promise<any> {
 }
 
 /**
- * Private sessions use a second controller with its own prefix and cookie jar, so cookies set in
- * private tabs never reach normal tabs. Its jar is discarded when the last private tab closes.
- * shortcut: site localStorage/IndexedDB inside private tabs still uses the shared origin storage
- * that Scramjet scopes per site; upgrade when Scramjet exposes per-controller storage isolation.
+ * Private tabs and isolated workspaces each get their own controller, with its own URL prefix and a
+ * cookie jar that is never written to disk, so their cookies never reach normal tabs or each other.
+ * "private" is discarded when the last private tab closes; a workspace's jar lasts until reload.
+ * shortcut: site localStorage/IndexedDB still uses the shared per-origin storage that Scramjet
+ * scopes per site; upgrade when Scramjet exposes per-controller storage isolation.
  */
-export async function getController(isPrivate: boolean) {
+const sessions = new Map<string, any>();
+export async function getController(session: string | null) {
 	const main = await startEngine();
-	if (!isPrivate) return main;
-	if (!privateController) {
+	if (!session) return main;
+	let c = sessions.get(session);
+	if (!c) {
 		const sw = navigator.serviceWorker.controller || (await navigator.serviceWorker.ready).active!;
-		privateController = makeController(sw, { config: { prefix: "/~/private/" } });
-		await privateController.wait?.();
-		// Never persist private cookies.
-		privateController.persistCookies = async () => {};
+		c = makeController(sw, { config: { prefix: `/~/${session.replace(/[^a-z0-9-]/gi, "")}/` } });
+		await c.wait?.();
+		c.persistCookies = async () => {};
+		sessions.set(session, c);
 	}
-	return privateController;
+	return c;
 }
 
-export function endPrivateSession() {
-	if (!privateController) return;
+export function endSession(session = "private") {
+	const c = sessions.get(session);
+	if (!c) return;
 	try {
-		privateController.cookieJar?.clear?.();
+		c.cookieJar?.clear?.();
 	} catch {}
-	privateController = null;
+	sessions.delete(session);
+}
+export const endPrivateSession = () => endSession("private");
+
+/** The cookie session a tab belongs to: null (shared), "private", or an isolated workspace's own. */
+export function sessionFor(tab: { private: boolean; workspaceId: string }, isolated: boolean): string | null {
+	return tab.private ? "private" : isolated ? `w-${tab.workspaceId}` : null;
 }
 
 export type FrameCallbacks = {
@@ -198,8 +207,8 @@ export type FrameCallbacks = {
 	onLoad: () => void;
 };
 
-export async function createFrame(element: HTMLIFrameElement, isPrivate: boolean, cb: FrameCallbacks): Promise<ScramFrame> {
-	const ctrl = await getController(isPrivate);
+export async function createFrame(element: HTMLIFrameElement, session: string | null, cb: FrameCallbacks): Promise<ScramFrame> {
+	const ctrl = await getController(session);
 	const u = (window as any).$scramjetUtils;
 	const plugins = [
 		new u.HttpCachePlugin(),

@@ -5,7 +5,7 @@
 import { test } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { SITES } from "../../web/src/lib/sites";
-import { skipIntro } from "./helpers";
+import { skipIntro, omnibox } from "./helpers";
 
 const OUT = "compat-results/sites";
 mkdirSync(OUT, { recursive: true });
@@ -22,7 +22,7 @@ for (const site of SITES.filter((s) => !only || only.includes(s.id))) {
 		await skipIntro(page);
 		await page.goto("/");
 		const t0 = Date.now();
-		await page.getByPlaceholder("Search the web or type an address").fill(site.url);
+		await omnibox(page).fill(site.url);
 		await page.keyboard.press("Enter");
 
 		let status = "blocked";

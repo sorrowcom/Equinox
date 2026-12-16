@@ -9,3 +9,6 @@ export async function skipIntro(page: Page) {
 }
 
 export const proxiedFrame = (page: Page) => page.frames().find((f) => f.url().includes("/~/sj/"));
+
+/** The search box the user can see right now: the hero on the home page, the address bar on a site. */
+export const omnibox = (page: Page) => page.locator('input[aria-label="Search or enter address"]:visible').first();

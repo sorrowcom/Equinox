@@ -1,13 +1,14 @@
 // The Equinox globe. Land is a field of dots lit by a sun on the equator, so the terminator runs
 // pole to pole as it does at the equinox. Lazy-loaded; pauses when hidden.
-import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { feature } from "topojson-client";
 import land110 from "world-atlas/land-110m.json";
 import type { Topology } from "topojson-specification";
 
-export type GlobeQuality = "low" | "medium" | "high";
+import type { GlobeQuality } from "../state/store";
+export type { GlobeQuality };
 type Props = { quality: GlobeQuality; particles: number; dpr: number; accentA: string; accentB: string; paused: boolean; onFps?: (fps: number) => void };
 
 const SUN = new THREE.Vector3(0.8, 0.22, 0.9).normalize();
@@ -138,7 +139,7 @@ function greatArc(a: THREE.Vector3, b: THREE.Vector3, segs = 64) {
 	return g;
 }
 
-function Earth({ quality, particles, accentA, accentB, onFps }: Omit<Props, "dpr" | "paused">) {
+export function Earth({ quality, particles, accentA, accentB, onFps }: Omit<Props, "dpr" | "paused">) {
 	const group = useRef<THREE.Group>(null);
 	const spin = useRef<THREE.Group>(null);
 	const orbit = useRef<THREE.Points>(null);
@@ -150,7 +151,7 @@ function Earth({ quality, particles, accentA, accentB, onFps }: Omit<Props, "dpr
 	const { dots, coast } = useMemo(() => {
 		const rings = landRings();
 		const isLand = landMask(rings);
-		const N = quality === "high" ? 42000 : quality === "medium" ? 26000 : 13000;
+		const N = quality === "ultra" ? 64000 : quality === "high" ? 42000 : quality === "medium" ? 26000 : 13000;
 		const pos: number[] = [];
 		const seed: number[] = [];
 		const golden = Math.PI * (3 - Math.sqrt(5));
@@ -193,7 +194,7 @@ function Earth({ quality, particles, accentA, accentB, onFps }: Omit<Props, "dpr
 				fragmentShader: dotFrag,
 				transparent: true,
 				depthWrite: false,
-				uniforms: { uSun: { value: SUN }, uSize: { value: quality === "high" ? 0.018 : quality === "medium" ? 0.022 : 0.03 }, uTime: { value: 0 }, uDay: { value: new THREE.Color("#e9e7e2") }, uNight: { value: colA.clone().multiplyScalar(0.55) }, uDawn: { value: colB } },
+				uniforms: { uSun: { value: SUN }, uSize: { value: quality === "ultra" ? 0.015 : quality === "high" ? 0.018 : quality === "medium" ? 0.022 : 0.03 }, uTime: { value: 0 }, uDay: { value: new THREE.Color("#e9e7e2") }, uNight: { value: colA.clone().multiplyScalar(0.55) }, uDawn: { value: colB } },
 			}),
 		[quality, colA, colB],
 	);
@@ -306,20 +307,5 @@ function Earth({ quality, particles, accentA, accentB, onFps }: Omit<Props, "dpr
 				</mesh>
 			</group>
 		</group>
-	);
-}
-
-export default function Globe(props: Props) {
-	return (
-		<Canvas
-			className="!absolute inset-0"
-			dpr={[1, props.dpr]}
-			frameloop={props.paused ? "never" : "always"}
-			camera={{ position: [0, 0, 4.2], fov: 38 }}
-			gl={{ antialias: props.quality !== "low", alpha: true, powerPreference: "high-performance" }}
-			aria-hidden="true"
-		>
-			<Earth quality={props.quality} particles={props.particles} accentA={props.accentA} accentB={props.accentB} onFps={props.onFps} />
-		</Canvas>
 	);
 }

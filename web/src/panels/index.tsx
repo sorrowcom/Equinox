@@ -1,5 +1,12 @@
+import { lazy } from "react";
 import type { Panel } from "../state/store";
 import { BookmarksPanel, DirectoryPanel, DownloadsPanel, HelpPanel, HistoryPanel } from "./Panels";
+import { WorkspacesPanel } from "../browser/Workspaces";
+
+const ThemeStudio = lazy(() => import("./ThemeStudio"));
+const PrivacyCenter = lazy(() => import("./PrivacyCenter"));
+const WhatsNew = lazy(() => import("./WhatsNew"));
+const ServerDashboard = lazy(() => import("./ServerDashboard"));
 
 export default function Panels({ panel, onClose }: { panel: Panel; onClose: () => void }) {
 	return (
@@ -9,6 +16,11 @@ export default function Panels({ panel, onClose }: { panel: Panel; onClose: () =
 			<DirectoryPanel open={panel === "directory"} onClose={onClose} />
 			<DownloadsPanel open={panel === "downloads"} onClose={onClose} />
 			<HelpPanel open={panel === "help"} onClose={onClose} />
+			<WorkspacesPanel open={panel === "workspaces"} onClose={onClose} />
+			<ThemeStudio open={panel === "themes"} onClose={onClose} />
+			<PrivacyCenter open={panel === "privacy"} onClose={onClose} />
+			<WhatsNew open={panel === "whatsnew"} onClose={onClose} />
+			<ServerDashboard open={panel === "server"} onClose={onClose} />
 		</>
 	);
 }

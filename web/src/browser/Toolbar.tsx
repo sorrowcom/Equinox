@@ -1,4 +1,5 @@
-// Navigation toolbar, bookmarks bar and find bar.
+// Browser chrome: the tab bar (always), the address row (only on websites), bookmarks bar and find bar.
+// The address row slides away on the home page, as in the 2.0 design: home is just tabs and search.
 import { AnimatePresence, motion } from "motion/react";
 import {
 	ArrowLeft,
@@ -14,6 +15,7 @@ import {
 	Bookmark,
 	LayoutGrid,
 	Maximize2,
+	Minimize2,
 	Copy,
 	ExternalLink,
 	Plus,
@@ -28,6 +30,15 @@ import {
 	ShieldCheck,
 	TriangleAlert,
 	Ban,
+	Columns2,
+	PictureInPicture2,
+	BookOpen,
+	Palette,
+	Shield,
+	Camera,
+	Sparkles,
+	Server,
+	Rows3,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "../state/store";
@@ -35,11 +46,13 @@ import { HOME, displayUrl, hostOf } from "../lib/url";
 import { IconButton, openMenu, Tooltip } from "../components/ui/primitives";
 import { SiteIcon } from "../components/ui/SiteIcon";
 import { Omnibox, type OmniboxHandle } from "./Omnibox";
-import { bookmarkActive, copyUrl, goBack, goForward, goHome, openExternally, reload, stop, toggleFullscreen, openUrl } from "./actions";
+import { bookmarkActive, copyUrl, goBack, goForward, goHome, openExternally, reload, stop, toggleFullscreen, openUrl, toggleSplit, pictureInPicture, pageZoom } from "./actions";
 import { findInFrame } from "./frames";
 import { compatOf, siteForUrl } from "../lib/sites";
 import { TabStrip } from "./Tabs";
 import { Logo } from "../components/ui/Logo";
+import { WorkspaceSwitcher } from "./Workspaces";
+import { spring } from "../lib/motion";
 
 function CompatBadge({ url }: { url: string }) {
 	const site = siteForUrl(url);
@@ -61,13 +74,15 @@ function CompatBadge({ url }: { url: string }) {
 	);
 }
 
-function mainMenu(e: React.MouseEvent) {
+export function mainMenu(e: { currentTarget: EventTarget | null; clientX?: number }, align: "left" | "right" = "right") {
 	const s = useStore.getState();
 	const t = s.tabs.find((x) => x.id === s.activeId)!;
 	const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-	openMenu({ clientX: r.right - 230, clientY: r.bottom + 6 }, [
+	const site = t.url !== HOME;
+	openMenu({ clientX: align === "left" ? r.left : r.right - 240, clientY: r.bottom + 6 }, [
 		{ label: "New tab", icon: Plus, hint: "Alt+T", onSelect: () => s.newTab() },
 		{ label: "New private tab", icon: EyeOff, hint: "Alt+Shift+P", onSelect: () => s.newTab(HOME, { private: true }) },
+		{ label: "Workspaces", icon: Rows3, onSelect: () => s.setUI({ panel: "workspaces" }) },
 		{ divider: true },
 		{ label: "History", icon: History, hint: "Alt+Y", onSelect: () => s.setUI({ panel: "history" }) },
 		{ label: "Bookmarks", icon: Bookmark, hint: "Alt+B", onSelect: () => s.setUI({ panel: "bookmarks" }) },
@@ -75,57 +90,121 @@ function mainMenu(e: React.MouseEvent) {
 		{ label: "Downloads", icon: Download, onSelect: () => s.setUI({ panel: "downloads" }) },
 		{ label: "Command palette", icon: Command, hint: "Ctrl+K", onSelect: () => s.setUI({ paletteOpen: true }) },
 		{ divider: true },
-		{ label: "Find in page", icon: Search, hint: "Alt+F", disabled: t.url === HOME, onSelect: () => s.setUI({ findOpen: true }) },
-		{ label: "Copy link", icon: Copy, disabled: t.url === HOME, onSelect: () => copyUrl() },
-		{ label: "Open site directly", icon: ExternalLink, disabled: t.url === HOME, onSelect: () => openExternally() },
-		{ label: "Fullscreen", icon: Maximize2, hint: "Alt+Enter", onSelect: toggleFullscreen },
-		{ label: s.settings.verticalTabs ? "Horizontal tabs" : "Vertical tabs", icon: PanelLeft, onSelect: () => s.setSettings({ verticalTabs: !s.settings.verticalTabs }) },
+		{ label: "Find in page", icon: Search, hint: "Alt+F", disabled: !site, onSelect: () => s.setUI({ findOpen: true }) },
+		{ label: "Reading mode", icon: BookOpen, hint: "Alt+Shift+R", disabled: !site, onSelect: () => s.setUI({ reader: true }) },
+		{ label: s.split ? "Close split view" : "Split view", icon: Columns2, hint: "Alt+Shift+S", onSelect: toggleSplit },
+		{ label: "Picture-in-picture", icon: PictureInPicture2, disabled: !site, onSelect: () => void pictureInPicture() },
+		{ label: "Copy link", icon: Copy, disabled: !site, onSelect: () => copyUrl() },
+		{ label: "Open site directly", icon: ExternalLink, disabled: !site, onSelect: () => openExternally() },
+		{ label: "Save tabs as a snapshot", icon: Camera, onSelect: () => s.saveSnapshot(new Date().toLocaleString()) },
 		{ divider: true },
+		{ label: s.settings.verticalTabs ? "Horizontal tabs" : "Vertical tabs", icon: PanelLeft, onSelect: () => s.setSettings({ verticalTabs: !s.settings.verticalTabs }) },
+		{ label: s.settings.compactMode ? "Standard layout" : "Compact layout", icon: Minimize2, onSelect: () => s.setSettings({ compactMode: !s.settings.compactMode }) },
+		{ label: s.toolbarHidden ? "Show toolbar" : "Floating toolbar (hide until hovered)", icon: Maximize2, onSelect: () => s.setUI({ toolbarHidden: !s.toolbarHidden }) },
+		{ divider: true },
+		{ label: "Theme Studio", icon: Palette, onSelect: () => s.setUI({ panel: "themes" }) },
+		{ label: "Privacy and security", icon: Shield, onSelect: () => s.setUI({ panel: "privacy" }) },
+		{ label: "Server dashboard", icon: Server, onSelect: () => s.setUI({ panel: "server" }) },
+		{ label: "What's new", icon: Sparkles, onSelect: () => s.setUI({ panel: "whatsnew" }) },
 		{ label: "Help", icon: CircleHelp, onSelect: () => s.setUI({ panel: "help" }) },
 		{ label: "Settings", icon: Settings, hint: "Alt+,", onSelect: () => s.setUI({ panel: "settings" }) },
 	]);
 }
 
-export function Toolbar() {
+/** The tab row: mark, workspace, tabs, then library and settings on the right. */
+export function TabBar() {
+	const vertical = useStore((s) => s.settings.verticalTabs);
+	const compact = useStore((s) => s.settings.compactMode);
+	const fullscreen = useStore((s) => s.fullscreen);
+	const setUI = useStore((s) => s.setUI);
+	return (
+		<div className={`flex items-center gap-1 pl-2.5 pr-2 ${compact ? "h-10" : "h-[54px]"}`}>
+			<motion.button
+				onClick={(e) => mainMenu(e, "left")}
+				aria-label="Equinox menu"
+				whileHover={{ rotate: -14, scale: 1.06 }}
+				whileTap={{ scale: 0.9, rotate: 0 }}
+				transition={spring.bouncy}
+				className="grid size-9 shrink-0 place-items-center rounded-[10px] hover:bg-umbra-2"
+			>
+				<Logo size={compact ? 22 : 26} />
+			</motion.button>
+			<span className="mx-2 h-5 w-px shrink-0 bg-line" aria-hidden="true" />
+			<WorkspaceSwitcher />
+			{!vertical ? <TabStrip /> : <div className="flex-1" />}
+			<div className="ml-2 flex shrink-0 items-center gap-0.5">
+				<IconButton icon={Bookmark} label="Bookmarks" hint="Alt+B" onClick={() => setUI({ panel: "bookmarks" })} magnetic />
+				<IconButton icon={History} label="History" hint="Alt+Y" onClick={() => setUI({ panel: "history" })} magnetic />
+				<IconButton icon={fullscreen ? Minimize2 : Maximize2} label={fullscreen ? "Exit fullscreen" : "Fullscreen"} hint="Alt+Enter" onClick={toggleFullscreen} magnetic className="hidden sm:grid" />
+				<span className="mx-1.5 h-5 w-px bg-line" aria-hidden="true" />
+				<IconButton icon={Settings} label="Settings" hint="Alt+," onClick={() => setUI({ panel: "settings" })} magnetic className="[&_svg]:transition-transform [&_svg]:duration-500 hover:[&_svg]:rotate-90" />
+			</div>
+		</div>
+	);
+}
+
+function ZoomBadge({ url }: { url: string }) {
+	const z = useStore((s) => s.siteZoom[hostOf(url)]);
+	if (!z || z === 1) return null;
+	return (
+		<motion.button initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={spring.bouncy} onClick={() => pageZoom(null)} className="h-6 shrink-0 rounded-[6px] bg-penumbra px-1.5 text-[11px] tabular-nums text-silver hover:text-corona" aria-label={`Page zoom ${Math.round(z * 100)}%. Reset`}>
+			{Math.round(z * 100)}%
+		</motion.button>
+	);
+}
+
+/** Navigation and address. Shown only when the active tab is a website. */
+export function AddressBar() {
 	const tab = useStore((s) => s.tabs.find((t) => t.id === s.activeId)!);
 	const bookmarked = useStore((s) => s.bookmarks.some((b) => b.url === tab.url));
 	const focusSeq = useStore((s) => s.focusAddressSeq);
-	const vertical = useStore((s) => s.settings.verticalTabs);
+	const split = useStore((s) => s.split);
+	const reader = useStore((s) => s.reader);
+	const compact = useStore((s) => s.settings.compactMode);
 	const omni = useRef<OmniboxHandle>(null);
 	useEffect(() => {
 		if (focusSeq) omni.current?.focus();
 	}, [focusSeq]);
-	const isHome = tab.url === HOME;
+	return (
+		<div className={`relative flex items-center gap-0.5 px-2 ${compact ? "h-9" : "h-11"}`}>
+			<IconButton icon={ArrowLeft} label="Back" onClick={goBack} magnetic />
+			<IconButton icon={ArrowRight} label="Forward" onClick={goForward} magnetic />
+			{tab.loading ? <IconButton icon={X} label="Stop loading" onClick={stop} magnetic /> : <IconButton icon={RotateCw} label="Reload" hint="Alt+R" onClick={reload} magnetic className="[&_svg]:transition-transform [&_svg]:duration-500 active:[&_svg]:-rotate-180" />}
+			<IconButton icon={House} label="Home" hint="Alt+H" onClick={goHome} className="hidden sm:grid" magnetic />
+			<div className="mx-1.5 flex min-w-0 flex-1 items-center gap-1">
+				{tab.private && (
+					<Tooltip label="Private tab: not saved to history, cookies discarded when closed">
+						<span className="flex h-6 items-center gap-1 rounded-[5px] bg-private/12 px-1.5 text-[11.5px] text-private" tabIndex={0}>
+							<EyeOff size={12} /> <span className="hidden md:inline">Private</span>
+						</span>
+					</Tooltip>
+				)}
+				<CompatBadge url={tab.url} />
+				<Omnibox ref={omni} value={tab.url} variant="toolbar" />
+				<ZoomBadge url={tab.url} />
+			</div>
+			<IconButton icon={BookOpen} label={reader ? "Close reading mode" : "Reading mode"} hint="Alt+Shift+R" onClick={() => useStore.getState().setUI({ reader: !reader })} active={reader} className="hidden md:grid" />
+			<IconButton icon={Columns2} label={split ? "Close split view" : "Split view"} hint="Alt+Shift+S" onClick={toggleSplit} active={!!split} className="hidden md:grid" />
+			<IconButton icon={Star} label={bookmarked ? "Remove bookmark" : "Bookmark this page"} hint="Alt+D" onClick={bookmarkActive} active={bookmarked} className={bookmarked ? "text-dawn [&_svg]:fill-current" : ""} />
+			<IconButton icon={EllipsisVertical} label="Menu" onClick={(e) => mainMenu(e)} />
+			<AnimatePresence>{tab.loading && <motion.div key="lb" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.4 } }} className="loading-bar absolute bottom-0 left-0 right-0 h-px" />}</AnimatePresence>
+		</div>
+	);
+}
+
+/** Kept for callers that render the whole chrome at once. */
+export function Toolbar() {
+	const onSite = useStore((s) => s.tabs.find((t) => t.id === s.activeId)?.url !== HOME);
 	return (
 		<div className="relative">
-			{!vertical && (
-				<div className="flex items-center gap-1 pl-2 pr-1.5 pt-1">
-					<button onClick={goHome} aria-label="Equinox home" className="mr-1 grid size-7 place-items-center rounded-[var(--radius-sm)] hover:bg-umbra-2">
-						<Logo size={17} />
-					</button>
-					<TabStrip />
-				</div>
-			)}
-			<div className="flex h-11 items-center gap-0.5 px-1.5">
-				<IconButton icon={ArrowLeft} label="Back" onClick={goBack} disabled={isHome} magnetic />
-				<IconButton icon={ArrowRight} label="Forward" onClick={goForward} disabled={isHome} magnetic />
-				{tab.loading ? <IconButton icon={X} label="Stop loading" onClick={stop} magnetic /> : <IconButton icon={RotateCw} label="Reload" hint="Alt+R" onClick={reload} disabled={isHome} magnetic />}
-				<IconButton icon={House} label="Home" hint="Alt+H" onClick={goHome} className="hidden sm:grid" magnetic />
-				<div className="mx-1.5 flex min-w-0 flex-1 items-center gap-1">
-					{tab.private && (
-						<Tooltip label="Private tab: not saved to history, cookies discarded when closed">
-							<span className="flex h-6 items-center gap-1 rounded-[5px] bg-private/12 px-1.5 text-[11.5px] text-private" tabIndex={0}>
-								<EyeOff size={12} /> <span className="hidden md:inline">Private</span>
-							</span>
-						</Tooltip>
-					)}
-					{!isHome && <CompatBadge url={tab.url} />}
-					<Omnibox ref={omni} value={isHome ? "" : tab.url} variant="toolbar" />
-				</div>
-				<IconButton icon={Star} label={bookmarked ? "Remove bookmark" : "Bookmark this page"} hint="Alt+D" onClick={bookmarkActive} disabled={isHome} active={bookmarked} className={bookmarked ? "text-dawn" : ""} />
-				<IconButton icon={EllipsisVertical} label="Menu" onClick={mainMenu} />
-			</div>
-			<AnimatePresence>{tab.loading && <motion.div key="lb" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.4 } }} className="loading-bar absolute bottom-0 left-0 right-0 h-px" />}</AnimatePresence>
+			<TabBar />
+			<AnimatePresence initial={false}>
+				{onSite && (
+					<motion.div key="addr" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={spring.layout} className="overflow-hidden border-t border-line/70">
+						<AddressBar />
+					</motion.div>
+				)}
+			</AnimatePresence>
 		</div>
 	);
 }

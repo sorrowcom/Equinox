@@ -1,7 +1,8 @@
 // Browser commands, shared by keyboard shortcuts, menus and the command palette.
 import { activeTab, useStore } from "../state/store";
 import { HOME, internalPage, resolveInput } from "../lib/url";
-import { getFrame, setMuted, stopLoading } from "./frames";
+import { applyZoom, getFrame, mainVideo, setMuted, stopLoading } from "./frames";
+import { hostOf } from "../lib/url";
 import { toast } from "../components/ui/toast";
 
 const S = () => useStore.getState();
@@ -94,9 +95,60 @@ export async function toggleFullscreen() {
 }
 
 export function cycleTab(dir: 1 | -1) {
-	const { tabs, activeId, activate } = S();
+	const { tabs: all, activeId, activate, activeWorkspace } = S();
+	const tabs = all.filter((t) => t.workspaceId === activeWorkspace);
 	const i = tabs.findIndex((t) => t.id === activeId);
 	activate(tabs[(i + dir + tabs.length) % tabs.length].id);
+}
+
+export function cycleWorkspace(dir: 1 | -1) {
+	const { workspaces, activeWorkspace, switchWorkspace } = S();
+	if (workspaces.length < 2) return;
+	const i = workspaces.findIndex((w) => w.id === activeWorkspace);
+	switchWorkspace(workspaces[(i + dir + workspaces.length) % workspaces.length].id);
+}
+
+/** Page zoom for the active site, remembered per host. Returns false on the home page (not handled). */
+export function pageZoom(delta: number | null): boolean {
+	const t = activeTab();
+	if (t.url === HOME) return false;
+	const host = hostOf(t.url);
+	const cur = S().siteZoom[host] || 1;
+	const steps = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
+	let next = 1;
+	if (delta !== null) {
+		const i = steps.findIndex((z) => z >= cur - 0.001);
+		next = steps[Math.max(0, Math.min(steps.length - 1, (i < 0 ? steps.length - 1 : i) + delta))];
+	}
+	S().setSiteZoom(host, next);
+	for (const tab of S().tabs) if (tab.url !== HOME && hostOf(tab.url) === host) applyZoom(tab.id, next);
+	toast(`${host} zoom ${Math.round(next * 100)}%`);
+	return true;
+}
+
+export async function pictureInPicture(id = S().activeId) {
+	if (!document.pictureInPictureEnabled) return toast("This browser doesn't support picture-in-picture", { kind: "error" });
+	try {
+		if (document.pictureInPictureElement) return void (await document.exitPictureInPicture());
+		const v = mainVideo(id);
+		if (!v) return toast("There's no video on this page to pop out");
+		await v.requestPictureInPicture();
+	} catch (e) {
+		toast(`Picture-in-picture was refused: ${(e as Error).message}`, { kind: "error" });
+	}
+}
+
+export function toggleSplit() {
+	const s = S();
+	if (s.split) return s.setSplit(null);
+	const active = activeTab();
+	if (active.url === HOME) return toast("Open a site first, then split the view");
+	const others = s.tabs.filter((t) => t.workspaceId === s.activeWorkspace && t.id !== active.id && t.url !== HOME);
+	const partner = others.sort((a, b) => b.lastActive - a.lastActive)[0];
+	if (partner) return s.setSplit({ a: active.id, b: partner.id, ratio: 0.5 });
+	// No second site yet: open a new tab beside this one and focus its address bar.
+	const id = s.newTab(HOME, { after: active.id });
+	s.setSplit({ a: active.id, b: id, ratio: 0.5 });
 }
 
 export function zoom(delta: number | null) {
@@ -106,7 +158,7 @@ export function zoom(delta: number | null) {
 	toast(`Interface zoom ${Math.round(v * 100)}%`);
 }
 
-export const ACTIONS: Record<string, { label: string; run: () => void }> = {
+export const ACTIONS: Record<string, { label: string; run: () => unknown }> = {
 	newTab: { label: "New tab", run: () => S().newTab() },
 	privateTab: { label: "New private tab", run: () => S().newTab(HOME, { private: true }) },
 	closeTab: { label: "Close tab", run: () => S().closeTab(S().activeId) },
@@ -129,6 +181,17 @@ export const ACTIONS: Record<string, { label: string; run: () => void }> = {
 	zoomIn: { label: "Zoom interface in", run: () => zoom(0.05) },
 	zoomOut: { label: "Zoom interface out", run: () => zoom(-0.05) },
 	zoomReset: { label: "Reset interface zoom", run: () => zoom(null) },
+	pageZoomIn: { label: "Zoom page in", run: () => pageZoom(1) },
+	pageZoomOut: { label: "Zoom page out", run: () => pageZoom(-1) },
+	pageZoomReset: { label: "Reset page zoom", run: () => pageZoom(null) },
+	splitView: { label: "Split view", run: toggleSplit },
+	pip: { label: "Picture-in-picture", run: () => void pictureInPicture() },
+	reader: { label: "Reading mode", run: () => S().setUI({ reader: !S().reader }) },
+	nextWorkspace: { label: "Next workspace", run: () => cycleWorkspace(1) },
+	prevWorkspace: { label: "Previous workspace", run: () => cycleWorkspace(-1) },
+	compactMode: { label: "Toggle compact mode", run: () => S().setSettings({ compactMode: !S().settings.compactMode }) },
+	themes: { label: "Open Theme Studio", run: () => S().setUI({ panel: "themes" }) },
+	privacy: { label: "Open Privacy and Security Center", run: () => S().setUI({ panel: "privacy" }) },
 };
 
 /* ---------- keyboard ---------- */
@@ -152,9 +215,11 @@ export function handleKey(e: KeyboardEvent): boolean {
 	const binds = S().settings.keybinds;
 	for (const [action, c] of Object.entries(binds)) {
 		if (c === combo && ACTIONS[action]) {
+			// An action that returns false didn't apply here (page zoom on the home page), so the
+			// browser keeps its default behaviour for the key.
+			if (ACTIONS[action].run() === false) return false;
 			e.preventDefault();
 			e.stopPropagation();
-			ACTIONS[action].run();
 			return true;
 		}
 	}

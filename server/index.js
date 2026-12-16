@@ -41,6 +41,7 @@ export async function createEquinoxServer(overrides = {}) {
 	const limiter = new RateLimiter(cfg.httpRatePerMin);
 	const sockets = new SocketTracker({ perIp: cfg.maxSocketsPerIp, total: cfg.maxSocketsTotal });
 	let draining = false;
+	const counters = { requests: 0, rateLimited: 0, rejected: {} };
 
 	const clientIp = (req) => {
 		if (cfg.trustProxy) {
@@ -68,7 +69,9 @@ export async function createEquinoxServer(overrides = {}) {
 					res.writeHead(301, { Location: `https://${req.headers.host}${req.url}` }).end();
 					return;
 				}
+				counters.requests++;
 				if (!limiter.take(clientIp(req))) {
+					counters.rateLimited++;
 					res.writeHead(429, { "Retry-After": "10", "Content-Type": "text/plain" }).end("Too many requests");
 					return;
 				}
@@ -80,6 +83,7 @@ export async function createEquinoxServer(overrides = {}) {
 				const ip = clientIp(req);
 				const path = (req.url || "").split("?")[0];
 				const reject = (code, msg) => {
+					counters.rejected[code] = (counters.rejected[code] || 0) + 1;
 					socket.end(`HTTP/1.1 ${code} ${msg}\r\nConnection: close\r\n\r\n`);
 				};
 				if (draining) return reject(503, "Service Unavailable");
@@ -158,6 +162,28 @@ export async function createEquinoxServer(overrides = {}) {
 		}
 	});
 
+	// Samples for the dashboard graphs: every 5 s, the last 10 minutes. Counts only, never addresses.
+	const history = [];
+	let lastReq = 0;
+	let lastCpu = process.cpuUsage();
+	let lastAt = Date.now();
+	const sampler = setInterval(() => {
+		const now = Date.now();
+		const cpu = process.cpuUsage(lastCpu);
+		history.push({
+			t: now,
+			sockets: sockets.count,
+			rss: process.memoryUsage().rss,
+			rps: Math.round(((counters.requests - lastReq) / ((now - lastAt) / 1000)) * 10) / 10,
+			cpu: Math.round(((cpu.user + cpu.system) / 1000 / (now - lastAt)) * 1000) / 10,
+		});
+		if (history.length > 120) history.shift();
+		lastReq = counters.requests;
+		lastCpu = process.cpuUsage();
+		lastAt = now;
+	}, 5000);
+	sampler.unref();
+
 	const stats = () => {
 		const mem = process.memoryUsage();
 		return {
@@ -170,6 +196,8 @@ export async function createEquinoxServer(overrides = {}) {
 			memory: { rss: mem.rss, heapUsed: mem.heapUsed },
 			connections: { active: sockets.count, totalOpened: sockets.opened, uniqueClients: sockets.byIp.size },
 			limits: { perIp: cfg.maxSocketsPerIp, total: cfg.maxSocketsTotal, httpRatePerMin: cfg.httpRatePerMin },
+			counters: { requests: counters.requests, rateLimited: counters.rateLimited, rejectedUpgrades: { ...counters.rejected } },
+			history,
 		};
 	};
 
@@ -198,6 +226,7 @@ export async function createEquinoxServer(overrides = {}) {
 
 	async function stop(graceMs = 5000) {
 		draining = true;
+		clearInterval(sampler);
 		const closing = fastify.close();
 		const timer = setTimeout(() => sockets.destroyAll(), graceMs);
 		// Wisp sockets are long-lived; give them the grace period, then force them closed.

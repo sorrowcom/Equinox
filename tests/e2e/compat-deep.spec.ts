@@ -2,7 +2,7 @@
 // Results are printed and saved to test-results/compat-deep/*.json for COMPATIBILITY.md.
 import { test, type Frame, type Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { skipIntro } from "./helpers";
+import { skipIntro, omnibox } from "./helpers";
 
 const OUT = "compat-results/deep";
 mkdirSync(OUT, { recursive: true });
@@ -10,7 +10,7 @@ mkdirSync(OUT, { recursive: true });
 async function open(page: Page, url: string): Promise<Frame> {
 	await skipIntro(page);
 	await page.goto("/");
-	await page.getByPlaceholder("Search the web or type an address").fill(url);
+	await omnibox(page).fill(url);
 	await page.keyboard.press("Enter");
 	await page.waitForFunction(() => document.querySelector("iframe.eqx-frame")?.getAttribute("src")?.includes("/~/sj/"));
 	const frame = (await page.locator("iframe.eqx-frame").first().elementHandle())!.contentFrame();

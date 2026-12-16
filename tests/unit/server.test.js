@@ -69,7 +69,12 @@ test("admin API requires the bearer token", async () => {
 	assert.equal((await fetch(`${base}/api/admin/stats`, { headers: { Authorization: "Bearer wrong" } })).status, 401);
 	const ok = await fetch(`${base}/api/admin/stats`, { headers: { Authorization: `Bearer ${TOKEN}` } });
 	assert.equal(ok.status, 200);
-	assert.ok((await ok.json()).memory.rss > 0);
+	const body = await ok.json();
+	assert.ok(body.memory.rss > 0);
+	// Dashboard counters are plain numbers; no client addresses are ever exposed.
+	assert.equal(typeof body.counters.requests, "number");
+	assert.ok(Array.isArray(body.history));
+	assert.doesNotMatch(JSON.stringify(body), /127\.0\.0\.1|::1/);
 });
 
 test("admin API is disabled without a configured token", async () => {

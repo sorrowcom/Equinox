@@ -2,7 +2,8 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { HOME, type SearchEngineId } from "../lib/url";
-import { SITES } from "../lib/sites";
+import { DEFAULT_QUICK, SITES } from "../lib/sites";
+import { DEFAULT_PALETTE, type Palette, type ThemeDef } from "../lib/themes";
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
@@ -21,25 +22,43 @@ export type Tab = {
 	error?: string;
 	/** Incremented to ask the view to navigate to `url` (e.g. typed in the address bar). */
 	navSeq: number;
+	workspaceId: string;
 };
+export type Workspace = { id: string; name: string; icon: string; color: string; isolated: boolean; lastActiveId?: string };
+export type Snapshot = { id: string; name: string; createdAt: number; tabs: { url: string; title: string }[] };
+export type SceneId = "horizon" | "orbit" | "eclipse" | "celestial" | "singularity" | "minimal" | "custom" | "image";
+export type SceneBase = Exclude<SceneId, "custom" | "image">;
 export type TabGroup = { id: string; name: string; color: string; collapsed: boolean };
 export type ClosedTab = { url: string; title: string; favicon?: string; closedAt: number };
 export type HistoryEntry = { url: string; title: string; favicon?: string; visitedAt: number; visits: number };
 export type Bookmark = { id: string; url: string; title: string; folder: string; createdAt: number };
 export type Shortcut = { id: string; title: string; url: string; icon?: string; folder?: string; pinned: boolean; favorite: boolean };
 
-export type TrailMode = "particles" | "glow" | "line" | "off";
-export type GraphicsPreset = "performance" | "balanced" | "quality" | "custom";
+export type TrailMode = "particles" | "comet" | "ribbon" | "glow" | "orbit" | "stardust" | "minimal" | "off";
+export type GraphicsPreset = "ultra-performance" | "performance" | "balanced" | "quality" | "ultra" | "custom";
+export type GlobeQuality = "low" | "medium" | "high" | "ultra";
 
 export type Settings = {
-	theme: "eclipse" | "graphite" | "midnight" | "oled";
+	themeId: string;
+	palette: Palette;
+	light: boolean;
 	accentA: string;
 	accentB: string;
-	background: "globe" | "starfield" | "plain" | "image";
+	scene: SceneId;
+	sceneCustom: { base: SceneBase; colorA: string; colorB: string; particles: number; speed: number; glow: number; stars: number };
 	backgroundImage: string;
+	font: "geist" | "mono" | "system" | "serif";
+	tabStyle: "pill" | "line" | "minimal";
+	toolbarStyle: "solid" | "glass";
+	hoverEffects: "full" | "subtle" | "off";
+	transitionSpeed: number;
+	introStyle: "cinematic" | "short";
+	compactMode: boolean;
+	startupUrl: string;
+	autoBackup: boolean;
 	searchEngine: SearchEngineId;
 	searchSuggestions: boolean;
-	startup: "home" | "restore";
+	startup: "home" | "restore" | "url";
 	intro: "always" | "first" | "never";
 	density: "compact" | "comfortable";
 	uiScale: number;
@@ -50,9 +69,8 @@ export type Settings = {
 	homeShowQuickAccess: boolean;
 	homeShowRecent: boolean;
 	homeShowStatus: boolean;
-	homeShowGlobe: boolean;
-	trail: { mode: TrailMode; color: string; density: number; length: number; speed: number; glow: number };
-	graphics: { preset: GraphicsPreset; particles: number; globeQuality: "low" | "medium" | "high"; dpr: number; autoAdapt: boolean };
+	trail: { mode: TrailMode; color: string; density: number; length: number; speed: number; glow: number; opacity: number; size: number; fade: number };
+	graphics: { preset: GraphicsPreset; particles: number; globeQuality: GlobeQuality; dpr: number; autoAdapt: boolean };
 	reducedMotion: "system" | "on" | "off";
 	motionIntensity: number;
 	suspendAfterMin: number; // 0 = never
@@ -90,18 +108,41 @@ export const DEFAULT_KEYBINDS: Record<string, string> = {
 	zoomIn: "alt+equal",
 	zoomOut: "alt+minus",
 	zoomReset: "alt+0",
+	pageZoomIn: "mod+equal",
+	pageZoomOut: "mod+minus",
+	pageZoomReset: "mod+0",
+	splitView: "alt+shift+s",
+	pip: "alt+shift+o",
+	reader: "alt+shift+r",
+	nextWorkspace: "alt+shift+arrowright",
+	prevWorkspace: "alt+shift+arrowleft",
+	compactMode: "alt+shift+c",
+	themes: "",
+	privacy: "",
 };
 
 export const DEFAULT_SETTINGS: Settings = {
-	theme: "eclipse",
-	accentA: "#aab6cc",
-	accentB: "#eadcc2",
-	background: "globe",
+	themeId: "original",
+	palette: DEFAULT_PALETTE,
+	light: false,
+	accentA: "#c9ccd4",
+	accentB: "#ffffff",
+	scene: "horizon",
+	sceneCustom: { base: "horizon", colorA: "#c9ccd4", colorB: "#ffffff", particles: 0.6, speed: 1, glow: 1, stars: 0.7 },
 	backgroundImage: "",
+	font: "geist",
+	tabStyle: "pill",
+	toolbarStyle: "solid",
+	hoverEffects: "full",
+	transitionSpeed: 1,
+	introStyle: "cinematic",
+	compactMode: false,
+	startupUrl: "",
+	autoBackup: true,
 	searchEngine: "startpage",
 	searchSuggestions: true,
 	startup: "restore",
-	intro: "first",
+	intro: "always",
 	density: "compact",
 	uiScale: 1,
 	verticalTabs: false,
@@ -111,8 +152,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	homeShowQuickAccess: true,
 	homeShowRecent: true,
 	homeShowStatus: true,
-	homeShowGlobe: true,
-	trail: { mode: "particles", color: "#eadcc2", density: 0.6, length: 0.5, speed: 0.5, glow: 0.6 },
+	trail: { mode: "stardust", color: "#ffffff", density: 0.6, length: 0.5, speed: 0.5, glow: 0.6, opacity: 0.9, size: 0.5, fade: 0.5 },
 	graphics: { preset: "balanced", particles: 0.6, globeQuality: "medium", dpr: 1.5, autoAdapt: true },
 	reducedMotion: "system",
 	motionIntensity: 1,
@@ -129,15 +169,22 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 
 export const GRAPHICS_PRESETS: Record<Exclude<GraphicsPreset, "custom">, Settings["graphics"]> = {
+	"ultra-performance": { preset: "ultra-performance", particles: 0, globeQuality: "low", dpr: 0.75, autoAdapt: true },
 	performance: { preset: "performance", particles: 0.25, globeQuality: "low", dpr: 1, autoAdapt: true },
 	balanced: { preset: "balanced", particles: 0.6, globeQuality: "medium", dpr: 1.5, autoAdapt: true },
-	quality: { preset: "quality", particles: 1, globeQuality: "high", dpr: 2, autoAdapt: false },
+	quality: { preset: "quality", particles: 1, globeQuality: "high", dpr: 2, autoAdapt: true },
+	ultra: { preset: "ultra", particles: 1, globeQuality: "ultra", dpr: 2, autoAdapt: false },
 };
+/** Ordered lowest to highest, for automatic step-downs. */
+export const PRESET_ORDER: Exclude<GraphicsPreset, "custom">[] = ["ultra-performance", "performance", "balanced", "quality", "ultra"];
+
+export const MAIN_WS = "main";
+const defaultWorkspace = (): Workspace => ({ id: MAIN_WS, name: "Personal", icon: "orbit", color: "#c9ccd4", isolated: false });
 
 const defaultShortcuts = (): Shortcut[] =>
-	SITES.filter((s) => s.quick).map((s) => ({ id: s.id, title: s.name, url: s.url, icon: s.icon, pinned: true, favorite: false }));
+	DEFAULT_QUICK.map((id) => SITES.find((s) => s.id === id)!).map((s) => ({ id: s.id, title: s.name, url: s.url, icon: s.icon, pinned: true, favorite: false }));
 
-export type Panel = null | "settings" | "history" | "bookmarks" | "directory" | "help" | "downloads" | "tabsearch";
+export type Panel = null | "settings" | "history" | "bookmarks" | "directory" | "help" | "downloads" | "tabsearch" | "themes" | "privacy" | "whatsnew" | "workspaces" | "server";
 
 type State = {
 	tabs: Tab[];
@@ -149,6 +196,14 @@ type State = {
 	bookmarks: Bookmark[];
 	shortcuts: Shortcut[];
 	settings: Settings;
+	workspaces: Workspace[];
+	activeWorkspace: string;
+	/** Split view: the active tab is shown beside `with`. */
+	/** Two tabs side by side. Shown while the active tab is one of them. */
+	split: { a: string; b: string; ratio: number } | null;
+	snapshots: Snapshot[];
+	siteZoom: Record<string, number>;
+	customThemes: ThemeDef[];
 	// transient UI (not persisted)
 	panel: Panel;
 	settingsSection: string;
@@ -157,6 +212,7 @@ type State = {
 	toolbarHidden: boolean;
 	fullscreen: boolean;
 	focusAddressSeq: number;
+	reader: boolean;
 };
 
 type Actions = {
@@ -191,12 +247,26 @@ type Actions = {
 	removeShortcut: (id: string) => void;
 	setSettings: (patch: Partial<Settings>) => void;
 	resetSettings: (keys?: (keyof Settings)[]) => void;
-	setUI: (patch: Partial<Pick<State, "panel" | "settingsSection" | "paletteOpen" | "findOpen" | "toolbarHidden" | "fullscreen">>) => void;
+	setUI: (patch: Partial<Pick<State, "panel" | "settingsSection" | "paletteOpen" | "findOpen" | "toolbarHidden" | "fullscreen" | "reader">>) => void;
 	focusAddress: () => void;
 	factoryReset: () => void;
+	createWorkspace: (w?: Partial<Workspace>) => string;
+	updateWorkspace: (id: string, patch: Partial<Workspace>) => void;
+	removeWorkspace: (id: string) => void;
+	switchWorkspace: (id: string) => void;
+	moveTabToWorkspace: (tabId: string, wsId: string) => void;
+	setSplit: (split: State["split"]) => void;
+	saveSnapshot: (name: string) => void;
+	restoreSnapshot: (id: string) => void;
+	removeSnapshot: (id: string) => void;
+	setSiteZoom: (host: string, zoom: number) => void;
+	saveTheme: (t: ThemeDef) => void;
+	removeTheme: (id: string) => void;
 };
 
-const homeTab = (): Tab => ({ id: uid(), url: HOME, title: "New tab", loading: false, pinned: false, private: false, muted: false, lastActive: Date.now(), navSeq: 0 });
+const homeTab = (workspaceId = MAIN_WS): Tab => ({ id: uid(), url: HOME, title: "New tab", loading: false, pinned: false, private: false, muted: false, lastActive: Date.now(), navSeq: 0, workspaceId });
+/** Tabs in one workspace. Select `tabs` and `activeWorkspace` separately, then call this (selectors must not build arrays). */
+export const tabsIn = (tabs: Tab[], ws: string) => tabs.filter((t) => t.workspaceId === ws);
 
 const firstTab = homeTab();
 
@@ -212,6 +282,12 @@ export const useStore = create<State & Actions>()(
 			bookmarks: [],
 			shortcuts: defaultShortcuts(),
 			settings: DEFAULT_SETTINGS,
+			workspaces: [defaultWorkspace()],
+			activeWorkspace: MAIN_WS,
+			split: null,
+			snapshots: [],
+			siteZoom: {},
+			customThemes: [],
 			panel: null,
 			settingsSection: "appearance",
 			paletteOpen: false,
@@ -219,10 +295,11 @@ export const useStore = create<State & Actions>()(
 			toolbarHidden: false,
 			fullscreen: false,
 			focusAddressSeq: 0,
+			reader: false,
 
 			newTab(url = HOME, opts = {}) {
 				const priv = opts.private ?? (get().settings.openPrivateByDefault && url === HOME);
-				const tab: Tab = { ...homeTab(), url, title: url === HOME ? (priv ? "Private tab" : "New tab") : url, private: !!priv, loading: url !== HOME };
+				const tab: Tab = { ...homeTab(get().activeWorkspace), url, title: url === HOME ? (priv ? "Private tab" : "New tab") : url, private: !!priv, loading: url !== HOME };
 				set((s) => {
 					const tabs = [...s.tabs];
 					const afterIdx = opts.after ? tabs.findIndex((t) => t.id === opts.after) : -1;
@@ -240,21 +317,34 @@ export const useStore = create<State & Actions>()(
 					const tab = s.tabs[idx];
 					const closed = tab.private || tab.url === HOME ? s.closed : [{ url: tab.url, title: tab.title, favicon: tab.favicon, closedAt: Date.now() }, ...s.closed].slice(0, 25);
 					let tabs = s.tabs.filter((t) => t.id !== id);
-					if (!tabs.length) tabs = [homeTab()];
-					// Closing the active tab activates its right neighbour, else its left one.
-					const activeId = s.activeId === id ? (tabs[idx] || tabs[idx - 1] || tabs[0]).id : s.activeId;
-					return { tabs, closed, activeId };
+					// A workspace never ends up empty.
+					if (!tabs.some((t) => t.workspaceId === tab.workspaceId)) tabs = [...tabs, homeTab(tab.workspaceId)];
+					// Closing the active tab activates its right neighbour in the same workspace, else its left one.
+					const same = tabs.filter((t) => t.workspaceId === tab.workspaceId);
+					const pos = s.tabs.filter((t) => t.workspaceId === tab.workspaceId).findIndex((t) => t.id === id);
+					const activeId = s.activeId === id ? (same[pos] || same[pos - 1] || same[0]).id : s.activeId;
+					const split = s.split && (s.split.a === id || s.split.b === id) ? null : s.split;
+					return { tabs, closed, activeId, split };
 				});
 			},
 			closeOthers(id) {
-				get().tabs.filter((t) => t.id !== id && !t.pinned).forEach((t) => get().closeTab(t.id));
+				const ws = get().tabs.find((t) => t.id === id)?.workspaceId;
+				get().tabs.filter((t) => t.id !== id && !t.pinned && t.workspaceId === ws).forEach((t) => get().closeTab(t.id));
 			},
 			closeRight(id) {
-				const idx = get().tabs.findIndex((t) => t.id === id);
-				get().tabs.slice(idx + 1).filter((t) => !t.pinned).forEach((t) => get().closeTab(t.id));
+				const ws = get().tabs.find((t) => t.id === id)?.workspaceId;
+				const same = get().tabs.filter((t) => t.workspaceId === ws);
+				same.slice(same.findIndex((t) => t.id === id) + 1).filter((t) => !t.pinned).forEach((t) => get().closeTab(t.id));
 			},
 			activate(id) {
-				set((s) => ({ activeId: id, tabs: s.tabs.map((t) => (t.id === id ? { ...t, lastActive: Date.now(), suspended: false } : t)) }));
+				set((s) => {
+					const t = s.tabs.find((x) => x.id === id);
+					return {
+						activeId: id,
+						activeWorkspace: t?.workspaceId || s.activeWorkspace,
+						tabs: s.tabs.map((x) => (x.id === id ? { ...x, lastActive: Date.now(), suspended: false } : x)),
+					};
+				});
 			},
 			updateTab(id, patch) {
 				set((s) => ({ tabs: s.tabs.map((t) => (t.id === id ? { ...t, ...patch } : t)) }));
@@ -375,10 +465,88 @@ export const useStore = create<State & Actions>()(
 				localStorage.removeItem("equinox:v1");
 				location.reload();
 			},
+			createWorkspace(w = {}) {
+				const colors = ["#c9ccd4", "#7f9cff", "#5fe0b8", "#f2c48d", "#a99ae8", "#ff8f7a"];
+				const ws: Workspace = { id: uid(), name: `Workspace ${get().workspaces.length + 1}`, icon: "layers", color: colors[get().workspaces.length % colors.length], isolated: false, ...w };
+				set((s) => ({ workspaces: [...s.workspaces, ws] }));
+				return ws.id;
+			},
+			updateWorkspace(id, patch) {
+				set((s) => ({ workspaces: s.workspaces.map((w) => (w.id === id ? { ...w, ...patch } : w)) }));
+			},
+			removeWorkspace(id) {
+				const s = get();
+				if (s.workspaces.length < 2) return;
+				const fallback = s.workspaces.find((w) => w.id !== id)!.id;
+				if (s.activeWorkspace === id) s.switchWorkspace(fallback);
+				set((st) => ({ workspaces: st.workspaces.filter((w) => w.id !== id), tabs: st.tabs.filter((t) => t.workspaceId !== id) }));
+			},
+			switchWorkspace(id) {
+				const s = get();
+				if (id === s.activeWorkspace || !s.workspaces.some((w) => w.id === id)) return;
+				const ws = s.workspaces.find((w) => w.id === id)!;
+				let tabs = s.tabs;
+				let target = ws.lastActiveId ? tabs.find((t) => t.id === ws.lastActiveId && t.workspaceId === id) : undefined;
+				if (!target) target = tabs.find((t) => t.workspaceId === id);
+				if (!target) {
+					target = homeTab(id);
+					tabs = [...tabs, target];
+				}
+				const targetId = target.id;
+				set({
+					tabs: tabs.map((t) => (t.id === targetId ? { ...t, suspended: false, lastActive: Date.now() } : t)),
+					activeWorkspace: id,
+					activeId: targetId,
+					split: null,
+					workspaces: s.workspaces.map((w) => (w.id === s.activeWorkspace ? { ...w, lastActiveId: s.activeId } : w)),
+				});
+			},
+			moveTabToWorkspace(tabId, wsId) {
+				const t = get().tabs.find((x) => x.id === tabId);
+				if (!t || t.workspaceId === wsId) return;
+				const leavingActive = get().activeId === tabId;
+				set((s) => {
+					let tabs = s.tabs.map((x) => (x.id === tabId ? { ...x, workspaceId: wsId, groupId: undefined } : x));
+					if (!tabs.some((x) => x.workspaceId === t.workspaceId)) tabs = [...tabs, homeTab(t.workspaceId)];
+					return { tabs };
+				});
+				if (leavingActive) set({ activeId: get().tabs.find((x) => x.workspaceId === t.workspaceId)!.id, split: null });
+			},
+			setSplit(split) {
+				set({ split });
+			},
+			saveSnapshot(name) {
+				const s = get();
+				const tabs = s.tabs.filter((t) => t.workspaceId === s.activeWorkspace && !t.private && t.url !== HOME).map((t) => ({ url: t.url, title: t.title }));
+				set({ snapshots: [{ id: uid(), name: name.slice(0, 60) || "Snapshot", createdAt: Date.now(), tabs }, ...s.snapshots].slice(0, 30) });
+			},
+			restoreSnapshot(id) {
+				const snap = get().snapshots.find((x) => x.id === id);
+				if (!snap) return;
+				for (const t of snap.tabs) get().newTab(t.url, { background: true });
+			},
+			removeSnapshot(id) {
+				set((s) => ({ snapshots: s.snapshots.filter((x) => x.id !== id) }));
+			},
+			setSiteZoom(host, zoom) {
+				set((s) => {
+					const next = { ...s.siteZoom };
+					if (Math.abs(zoom - 1) < 0.01) delete next[host];
+					else next[host] = Math.round(zoom * 100) / 100;
+					return { siteZoom: next };
+				});
+			},
+			saveTheme(t) {
+				set((s) => ({ customThemes: [...s.customThemes.filter((x) => x.id !== t.id), t].slice(-40) }));
+			},
+			removeTheme(id) {
+				set((s) => ({ customThemes: s.customThemes.filter((x) => x.id !== id) }));
+			},
 		}),
 		{
 			name: "equinox:v1",
-			version: 1,
+			version: 2,
+			migrate: (persisted) => persisted as never,
 			storage: createJSONStorage(() => localStorage),
 			partialize: (s) => ({
 				tabs: s.settings.startup === "restore" ? s.tabs.filter((t) => !t.private).map((t) => ({ ...t, loading: false, error: undefined, suspended: t.id !== s.activeId })) : [],
@@ -390,6 +558,12 @@ export const useStore = create<State & Actions>()(
 				bookmarks: s.bookmarks,
 				shortcuts: s.shortcuts,
 				settings: s.settings,
+				workspaces: s.workspaces,
+				activeWorkspace: s.activeWorkspace,
+				split: s.settings.startup === "restore" ? s.split : null,
+				snapshots: s.snapshots,
+				siteZoom: s.siteZoom,
+				customThemes: s.customThemes,
 			}),
 			merge: (persisted, current) => {
 				const p = (persisted || {}) as Partial<State>;
@@ -397,16 +571,33 @@ export const useStore = create<State & Actions>()(
 				settings.keybinds = { ...DEFAULT_KEYBINDS, ...(p.settings?.keybinds || {}) };
 				settings.trail = { ...DEFAULT_SETTINGS.trail, ...(p.settings?.trail || {}) };
 				settings.graphics = { ...DEFAULT_SETTINGS.graphics, ...(p.settings?.graphics || {}) };
-				let tabs = p.tabs && p.tabs.length ? p.tabs : current.tabs;
-				let activeId = p.activeId && tabs.some((t) => t.id === p.activeId) ? p.activeId : tabs[0].id;
-				if (settings.startup === "home" || !p.tabs?.length) {
-					tabs = current.tabs;
-					activeId = current.activeId;
+				settings.sceneCustom = { ...DEFAULT_SETTINGS.sceneCustom, ...(p.settings?.sceneCustom || {}) };
+				settings.palette = { ...DEFAULT_PALETTE, ...(p.settings?.palette || {}) };
+				// 1.x stored a theme name and a background kind; map them onto 2.0's scene and palette.
+				const legacy = p.settings as Record<string, unknown> | undefined;
+				if (legacy && !("scene" in legacy)) {
+					settings.scene = legacy.background === "image" ? "image" : legacy.background === "plain" ? "minimal" : legacy.background === "starfield" ? "celestial" : "horizon";
+					settings.trail = { ...DEFAULT_SETTINGS.trail };
+					settings.accentA = DEFAULT_SETTINGS.accentA;
+					settings.accentB = DEFAULT_SETTINGS.accentB;
 				}
+				if (!PRESET_ORDER.includes(settings.graphics.preset as never) && settings.graphics.preset !== "custom") settings.graphics = { ...GRAPHICS_PRESETS.balanced };
+				const workspaces = p.workspaces?.length ? p.workspaces : current.workspaces;
+				const wsIds = new Set(workspaces.map((w) => w.id));
+				let tabs = (p.tabs && p.tabs.length ? p.tabs : current.tabs).map((t) => (wsIds.has(t.workspaceId) ? t : { ...t, workspaceId: workspaces[0].id }));
+				let activeId = p.activeId && tabs.some((t) => t.id === p.activeId) ? p.activeId : tabs[0].id;
+				if (settings.startup !== "restore" || !p.tabs?.length) {
+					tabs = current.tabs.map((t) => ({ ...t, workspaceId: workspaces[0].id }));
+					activeId = tabs[0].id;
+					if (settings.startup === "url" && /^https?:\/\//.test(settings.startupUrl)) tabs = [{ ...tabs[0], url: settings.startupUrl, title: settings.startupUrl, loading: true }];
+				}
+				const activeWorkspace = tabs.find((t) => t.id === activeId)!.workspaceId;
 				// Apply history retention on load.
 				const cutoff = settings.historyRetentionDays ? Date.now() - settings.historyRetentionDays * 86400_000 : 0;
 				const history = (p.history || []).filter((h) => h.visitedAt >= cutoff);
-				return { ...current, ...p, settings, tabs, activeId, history, panel: null, paletteOpen: false, findOpen: false };
+				const sp = p.split as State["split"] | undefined;
+				const split = sp && sp.a && tabs.some((t) => t.id === sp.a) && tabs.some((t) => t.id === sp.b) ? sp : null;
+				return { ...current, ...p, settings, tabs, activeId, activeWorkspace, workspaces, split, history, panel: null, paletteOpen: false, findOpen: false };
 			},
 		},
 	),

@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
-import { skipIntro, proxiedFrame } from "./helpers";
+import { skipIntro, proxiedFrame, omnibox } from "./helpers";
 
 // Starts its own server so it can idle-time-out and restart it.
 const PORT = 8097;
@@ -25,14 +25,8 @@ async function stopServer() {
 test.afterEach(stopServer);
 
 async function visit(page: import("@playwright/test").Page, url: string) {
-	const box = page.getByLabel("Search or enter address").first();
-	if (await box.isVisible().catch(() => false)) {
-		await box.fill(url);
-		await box.press("Enter");
-	} else {
-		await page.getByPlaceholder(/Search the web/).fill(url);
-		await page.getByPlaceholder(/Search the web/).press("Enter");
-	}
+	await omnibox(page).fill(url);
+	await omnibox(page).press("Enter");
 	await expect.poll(async () => (await proxiedFrame(page)?.title().catch(() => "")) || "", { timeout: 30_000 }).toMatch(/Example|IANA|Wikipedia/i);
 }
 

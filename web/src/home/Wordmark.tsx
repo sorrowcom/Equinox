@@ -1,39 +1,98 @@
-// EQUINOX wordmark: each letter rises out of a mask in a staggered GSAP timeline, then a slow
-// light sweep (CSS) passes across it.
-import { useLayoutEffect, useRef } from "react";
+// The Equinox wordmark: the mark beside "Equinox", set tight in Geist.
+//
+// Entrance (one GSAP timeline): the mark turns in, the letters rise out of a mask one by one while
+// the tracking closes from wide to tight, then a band of light passes across the letters.
+// Idle: a slow float, the light band returns every few seconds, and near the cursor each letter
+// catches a highlight, leans toward the pointer and gains a little weight (Geist is variable), so
+// the word seems to respond to the light. The whole word drifts slightly against the cursor.
+import { useEffect, useLayoutEffect, useRef } from "react";
 import gsap from "gsap";
+import { Logo } from "../components/ui/Logo";
+import { gsapEase, reducedMotion } from "../lib/motion";
 
-export function Wordmark({ play = true, className = "" }: { play?: boolean; className?: string }) {
-	const ref = useRef<HTMLHeadingElement>(null);
+const WORD = "Equinox";
+const BASE_WEIGHT = 620;
+
+export function Wordmark({ play = true, className = "", size = 76 }: { play?: boolean; className?: string; size?: number }) {
+	const root = useRef<HTMLDivElement>(null);
+
 	useLayoutEffect(() => {
-		const el = ref.current;
+		const el = root.current;
 		if (!el) return;
 		const letters = el.querySelectorAll<HTMLSpanElement>("[data-l]");
-		const reduce = document.documentElement.dataset.reducedMotion === "true";
-		if (!play || reduce) {
-			gsap.set(letters, { yPercent: 0, opacity: 1, filter: "blur(0px)" });
+		const mark = el.querySelector("[data-mark]");
+		const word = el.querySelector("[data-word]");
+		if (!play || reducedMotion()) {
+			gsap.set(letters, { yPercent: 0, opacity: 1, "--shine": "-60%" });
+			gsap.set(mark, { opacity: 1, scale: 1, rotate: 0 });
+			gsap.set(word, { letterSpacing: "-0.045em" });
 			return;
 		}
 		const ctx = gsap.context(() => {
-			gsap.fromTo(
-				letters,
-				{ yPercent: 110, opacity: 0, filter: "blur(6px)" },
-				{ yPercent: 0, opacity: 1, filter: "blur(0px)", duration: 1.1, ease: "expo.out", stagger: { each: 0.06, from: "center" }, delay: 0.05 },
-			);
-			gsap.fromTo(el.querySelector("[data-rule]"), { scaleX: 0 }, { scaleX: 1, duration: 1.4, ease: "expo.inOut", delay: 0.25 });
+			const tl = gsap.timeline({ defaults: { ease: gsapEase.out } });
+			tl.fromTo(mark, { opacity: 0, scale: 0.55, rotate: -50 }, { opacity: 1, scale: 1, rotate: 0, duration: 1.2 }, 0)
+				.fromTo(word, { letterSpacing: "0.14em" }, { letterSpacing: "-0.045em", duration: 1.5 }, 0.05)
+				.fromTo(letters, { yPercent: 108, opacity: 0, rotate: 6 }, { yPercent: 0, opacity: 1, rotate: 0, duration: 0.95, stagger: 0.05 }, 0.2)
+				.fromTo(letters, { "--shine": "-60%" }, { "--shine": "160%", duration: 0.7, stagger: 0.06, ease: "power2.inOut" }, 0.95);
+			// The light band returns now and then; slow enough to read as a reflection, not a loader.
+			gsap.fromTo(letters, { "--shine": "-60%" }, { "--shine": "160%", duration: 0.8, stagger: 0.06, ease: "power2.inOut", repeat: -1, repeatDelay: 8, delay: 7 });
 		}, el);
 		return () => ctx.revert();
 	}, [play]);
+
+	useEffect(() => {
+		const el = root.current;
+		if (!el || reducedMotion()) return;
+		const letters = Array.from(el.querySelectorAll<HTMLSpanElement>("[data-l]"));
+		const word = el.querySelector<HTMLElement>("[data-word]")!;
+		let raf = 0;
+		let px = -9999;
+		let py = -9999;
+		const apply = () => {
+			raf = 0;
+			const r = el.getBoundingClientRect();
+			const cx = r.left + r.width / 2;
+			const cy = r.top + r.height / 2;
+			const near = Math.abs(px - cx) < r.width / 2 + 200 && Math.abs(py - cy) < r.height / 2 + 160;
+			gsap.to(word, { x: near ? (px - cx) * -0.012 : 0, y: near ? (py - cy) * -0.02 : 0, duration: 1.2, ease: "power3.out", overwrite: "auto" });
+			for (const l of letters) {
+				const lr = l.getBoundingClientRect();
+				const dx = px - (lr.left + lr.width / 2);
+				const dy = py - (lr.top + lr.height / 2);
+				const d = Math.hypot(dx, dy) || 1;
+				const pull = near ? Math.max(0, 1 - d / 240) : 0;
+				l.style.setProperty("--lx", near ? `${px - lr.left}px` : "-999px");
+				l.style.setProperty("--ly", near ? `${py - lr.top}px` : "-999px");
+				gsap.to(l, { x: (dx / d) * pull * 3, y: (dy / d) * pull * 2, fontWeight: BASE_WEIGHT + pull * 140, duration: 0.7, ease: "power3.out", overwrite: "auto" });
+			}
+		};
+		const move = (e: PointerEvent) => {
+			if (e.pointerType !== "mouse") return;
+			px = e.clientX;
+			py = e.clientY;
+			if (!raf) raf = requestAnimationFrame(apply);
+		};
+		addEventListener("pointermove", move, { passive: true });
+		return () => {
+			cancelAnimationFrame(raf);
+			removeEventListener("pointermove", move);
+		};
+	}, []);
+
 	return (
-		<h1 ref={ref} className={`relative select-none text-center ${className}`} aria-label="Equinox">
-			<span className="flex justify-center overflow-hidden pb-[0.06em]" aria-hidden="true">
-				{"EQUINOX".split("").map((c, i) => (
-					<span key={i} data-l className="wordmark-shimmer inline-block font-[200] leading-[0.95]" style={{ letterSpacing: "0.16em", marginRight: i === 6 ? "-0.16em" : 0 }}>
-						{c}
+		<div ref={root} className={`relative flex select-none items-center justify-center ${className}`} style={{ fontSize: size }} role="img" aria-label="Equinox">
+			<span data-mark className="mr-[0.2em] inline-block">
+				<Logo size={Math.round(size * 0.9)} glow />
+			</span>
+			<span data-word className="wordmark-float relative inline-flex leading-none" style={{ letterSpacing: "-0.045em" }} aria-hidden="true">
+				{WORD.split("").map((c, i) => (
+					<span key={i} className="inline-block overflow-hidden pb-[0.14em] pt-[0.04em]">
+						<span data-l className="metal inline-block" style={{ fontWeight: BASE_WEIGHT }}>
+							{c}
+						</span>
 					</span>
 				))}
 			</span>
-			<span data-rule className="equinox-line mx-auto mt-[0.18em] block h-px w-[62%] origin-center opacity-70" aria-hidden="true" />
-		</h1>
+		</div>
 	);
 }

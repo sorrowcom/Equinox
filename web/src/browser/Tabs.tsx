@@ -1,9 +1,9 @@
 // Tab strip (horizontal) and tab sidebar (vertical), with drag-to-reorder, pins, groups and menus.
 import { AnimatePresence, motion, Reorder } from "motion/react";
-import { Copy, EyeOff, Layers, Pin, PinOff, Plus, Search, Volume2, VolumeX, X, XSquare, ArrowRightToLine, RotateCcw, Link2, FolderPlus, FolderMinus, PanelLeftClose } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { Copy, EyeOff, Layers, Pin, PinOff, Plus, Search, Volume2, VolumeX, X, XSquare, ArrowRightToLine, RotateCcw, Link2, FolderPlus, FolderMinus, PanelLeftClose, Moon, Rows3, Columns2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { useStore, type Tab } from "../state/store";
-import { HOME } from "../lib/url";
+import { HOME, displayUrl } from "../lib/url";
 import { SiteIcon } from "../components/ui/SiteIcon";
 import { IconButton, openMenu, type MenuItem } from "../components/ui/primitives";
 import { spring } from "../lib/motion";
@@ -21,6 +21,8 @@ function tabMenu(t: Tab): MenuItem[] {
 		{ label: t.pinned ? "Unpin" : "Pin", icon: t.pinned ? PinOff : Pin, onSelect: () => s.togglePin(t.id) },
 		{ label: t.muted ? "Unmute site" : "Mute site", icon: t.muted ? Volume2 : VolumeX, onSelect: () => toggleMute(t.id) },
 		{ label: "Copy link", icon: Link2, disabled: t.url === HOME, onSelect: () => copyUrl(t.id) },
+		{ label: "Open in split view", icon: Columns2, disabled: t.url === HOME || t.id === s.activeId, onSelect: () => s.setSplit({ a: s.activeId, b: t.id, ratio: 0.5 }) },
+		...s.workspaces.filter((w) => w.id !== t.workspaceId).map((w) => ({ label: `Move to ${w.name}`, icon: Rows3, onSelect: () => s.moveTabToWorkspace(t.id, w.id) })),
 		{ divider: true },
 		group
 			? { label: `Remove from ${group.name}`, icon: FolderMinus, onSelect: () => s.groupTab(t.id, null) }
@@ -50,12 +52,55 @@ function useAudible(t: Tab) {
 	return audible.current;
 }
 
+/** A hover card after a short dwell: title, address and state. No page thumbnail (that would mean screenshotting the site). */
+function TabPreview({ t, anchor }: { t: Tab; anchor: DOMRect }) {
+	return (
+		<motion.div
+			role="tooltip"
+			initial={{ opacity: 0, y: -4, scale: 0.97 }}
+			animate={{ opacity: 1, y: 0, scale: 1 }}
+			exit={{ opacity: 0, transition: { duration: 0.1 } }}
+			transition={spring.snappy}
+			className="pointer-events-none fixed z-[80] w-[260px] rounded-[12px] border border-line bg-umbra-2/97 p-3 shadow-[0_20px_50px_-20px_rgba(0,0,0,0.95)] backdrop-blur-xl"
+			style={{ left: Math.min(anchor.left, innerWidth - 270), top: anchor.bottom + 8 }}
+		>
+			<div className="flex items-center gap-2">
+				<span className="grid size-5 place-items-center">
+					<TabIcon t={t} size={15} />
+				</span>
+				<span className="line-clamp-2 flex-1 text-[12.5px] font-medium text-corona">{t.title || "New tab"}</span>
+			</div>
+			{t.url !== HOME && <p className="mt-1.5 truncate font-mono text-[11px] text-mute">{displayUrl(t.url)}</p>}
+			{(t.private || t.suspended || t.muted) && (
+				<div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
+					{t.private && <span className="flex items-center gap-1 rounded-full bg-private/12 px-2 py-0.5 text-private"><EyeOff size={10} /> Private</span>}
+					{t.suspended && <span className="flex items-center gap-1 rounded-full bg-penumbra px-2 py-0.5 text-silver"><Moon size={10} /> Sleeping</span>}
+					{t.muted && <span className="flex items-center gap-1 rounded-full bg-penumbra px-2 py-0.5 text-silver"><VolumeX size={10} /> Muted</span>}
+				</div>
+			)}
+		</motion.div>
+	);
+}
+
 function TabItem({ t, active, vertical, width }: { t: Tab; active: boolean; vertical: boolean; width: string }) {
 	const activate = useStore((s) => s.activate);
 	const close = useStore((s) => s.closeTab);
 	const group = useStore((s) => s.groups.find((g) => g.id === t.groupId));
 	const audible = useAudible(t);
 	const compactPin = t.pinned && !vertical;
+	const style = useStore((s) => s.settings.tabStyle);
+	const [preview, setPreview] = useState<DOMRect | null>(null);
+	const timer = useRef(0);
+	const showPreview = (el: HTMLElement) => {
+		clearTimeout(timer.current);
+		timer.current = window.setTimeout(() => setPreview(el.getBoundingClientRect()), 650);
+	};
+	const hidePreview = () => {
+		clearTimeout(timer.current);
+		setPreview(null);
+	};
+	useEffect(() => () => clearTimeout(timer.current), []);
+	const pill = style === "pill";
 	return (
 		<Reorder.Item
 			value={t.id}
@@ -66,7 +111,12 @@ function TabItem({ t, active, vertical, width }: { t: Tab; active: boolean; vert
 			animate={{ opacity: 1, x: 0, y: 0 }}
 			exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.12 } }}
 			whileDrag={{ scale: 1.03, zIndex: 5, boxShadow: "0 10px 30px -10px rgba(0,0,0,0.9)" }}
-			onPointerDown={(e) => e.button === 0 && activate(t.id)}
+			onPointerDown={(e) => {
+				hidePreview();
+				if (e.button === 0) activate(t.id);
+			}}
+			onPointerEnter={(e) => !vertical && e.pointerType === "mouse" && showPreview(e.currentTarget)}
+			onPointerLeave={hidePreview}
 			onAuxClick={(e) => e.button === 1 && close(t.id)}
 			onContextMenu={(e) => openMenu(e, tabMenu(t))}
 			role="tab"
@@ -76,10 +126,18 @@ function TabItem({ t, active, vertical, width }: { t: Tab; active: boolean; vert
 				if (e.key === "Enter" || e.key === " ") activate(t.id);
 				if (e.key === "Delete") close(t.id);
 			}}
-			title={t.title}
-			className={`group relative flex shrink-0 cursor-default select-none items-center gap-2 rounded-[var(--radius-sm)] text-[12.5px] transition-colors duration-150 ${
-				vertical ? "h-8 w-full px-2.5" : compactPin ? "h-[28px] w-9 justify-center" : `h-[28px] px-2.5`
-			} ${active ? "bg-penumbra text-corona" : "text-silver hover:bg-umbra-2 hover:text-corona"}`}
+			title={vertical ? t.title : undefined}
+			className={`group relative flex shrink-0 cursor-default select-none items-center gap-2 text-[12.5px] transition-[background-color,color,box-shadow] duration-200 ${
+				vertical ? "h-8 w-full rounded-[var(--radius-sm)] px-2.5" : compactPin ? "h-[34px] w-10 justify-center rounded-[10px]" : `h-[34px] rounded-[10px] px-3`
+			} ${
+				active
+					? pill
+						? "bg-umbra-2 text-corona shadow-[inset_0_0_0_1px_var(--color-line),0_6px_18px_-10px_rgba(0,0,0,0.9)]"
+						: style === "line"
+							? "text-corona"
+							: "bg-penumbra/60 text-corona"
+					: "text-silver hover:bg-umbra-2/70 hover:text-corona"
+			}`}
 			style={!vertical && !compactPin ? { width, minWidth: 72 } : undefined}
 		>
 			{group && <span className="absolute left-1.5 right-1.5 top-0 h-[2px] rounded-full" style={{ background: group.color, opacity: 0.85 }} />}
@@ -108,7 +166,8 @@ function TabItem({ t, active, vertical, width }: { t: Tab; active: boolean; vert
 					<X size={12} strokeWidth={2} />
 				</button>
 			)}
-			{active && (
+			<AnimatePresence>{preview && <TabPreview t={t} anchor={preview} />}</AnimatePresence>
+			{active && (vertical || style === "line") && (
 				<motion.span
 					layoutId={vertical ? "tab-active-v" : "tab-active"}
 					transition={spring.layout}
@@ -120,7 +179,9 @@ function TabItem({ t, active, vertical, width }: { t: Tab; active: boolean; vert
 }
 
 function useVisibleTabs() {
-	const tabs = useStore((s) => s.tabs);
+	const all = useStore((s) => s.tabs);
+	const ws = useStore((s) => s.activeWorkspace);
+	const tabs = all.filter((t) => t.workspaceId === ws);
 	const groups = useStore((s) => s.groups);
 	const activeId = useStore((s) => s.activeId);
 	const collapsed = new Set(groups.filter((g) => g.collapsed).map((g) => g.id));
@@ -185,7 +246,7 @@ export function TabStrip() {
 	}, [activeId]);
 
 	return (
-		<div className="flex h-9 min-w-0 flex-1 items-center gap-1">
+		<div className="flex h-11 min-w-0 flex-1 items-center gap-1">
 			<GroupChips vertical={false} />
 			<div
 				ref={scroller}
@@ -195,16 +256,16 @@ export function TabStrip() {
 				}}
 				onDoubleClick={(e) => e.target === e.currentTarget && newTab()}
 			>
-				<Reorder.Group as="div" axis="x" values={visible.map((t) => t.id)} onReorder={reorder} role="tablist" aria-label="Tabs" className="flex items-center gap-1 py-1">
+				<Reorder.Group as="div" axis="x" values={visible.map((t) => t.id)} onReorder={reorder} role="tablist" aria-label="Tabs" className="flex items-center gap-1 py-1.5">
 					<AnimatePresence initial={false}>
 						{visible.map((t) => (
 							<TabItem key={t.id} t={t} active={t.id === activeId} vertical={false} width={width} />
 						))}
 					</AnimatePresence>
 				</Reorder.Group>
-				<IconButton icon={Plus} label="New tab" hint="Alt+T" onClick={() => newTab()} className="ml-0.5" />
+				<IconButton icon={Plus} label="New tab" hint="Alt+T" onClick={() => newTab()} className="ml-1 [&_svg]:transition-transform [&_svg]:duration-300 hover:[&_svg]:rotate-90" />
 			</div>
-			<IconButton icon={Search} label="Search tabs" onClick={() => setUI({ paletteOpen: true })} />
+			{visible.length > 6 && <IconButton icon={Search} label="Search tabs" onClick={() => setUI({ paletteOpen: true })} />}
 		</div>
 	);
 }

@@ -3,17 +3,18 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { RotateCw, ShieldAlert, ExternalLink, Moon } from "lucide-react";
-import { createFrame, frameError, probeRelay, readFrameMeta, type ScramFrame } from "../proxy/engine";
+import { createFrame, frameError, probeRelay, readFrameMeta, sessionFor, type ScramFrame } from "../proxy/engine";
 import { explainFailure, type Failure } from "../lib/diagnostics";
 import { useStore, type Tab } from "../state/store";
 import { HOME, hostOf, unproxy } from "../lib/url";
-import { registerFrame, setMuted, unregisterFrame } from "./frames";
+import { applyZoom, registerFrame, setMuted, unregisterFrame } from "./frames";
+import type { CSSProperties } from "react";
 import { handleKey, openExternally } from "./actions";
 import { compatOf, siteForUrl } from "../lib/sites";
 
 const SLOW_MS = 20_000;
 
-function ProxyTab({ tab, active }: { tab: Tab; active: boolean }) {
+function ProxyTab({ tab, active, box }: { tab: Tab; active: boolean; box?: CSSProperties }) {
 	const ref = useRef<HTMLIFrameElement>(null);
 	const frameRef = useRef<ScramFrame | null>(null);
 	const navSeen = useRef(-1);
@@ -28,7 +29,8 @@ function ProxyTab({ tab, active }: { tab: Tab; active: boolean }) {
 		const el = ref.current!;
 		const id = tab.id;
 		const S = useStore.getState;
-		createFrame(el, tab.private, {
+		const isolated = !!S().workspaces.find((w) => w.id === tab.workspaceId)?.isolated;
+		createFrame(el, sessionFor(tab, isolated), {
 			onUrl(url) {
 				const real = unproxy(url);
 				if (!/^https?:/.test(real)) return;
@@ -71,6 +73,8 @@ function ProxyTab({ tab, active }: { tab: Tab; active: boolean }) {
 				S().updateTab(id, { loading: false, title, favicon, error: undefined });
 				if (!t.private) S().addHistory({ url: t.url, title, favicon });
 				if (t.muted) setMuted(id, true);
+				const z = S().siteZoom[hostOf(t.url)];
+				if (z && z !== 1) applyZoom(id, z);
 				// Shortcuts must keep working while focus is inside the page.
 				try {
 					const w = el.contentWindow!;
@@ -114,7 +118,7 @@ function ProxyTab({ tab, active }: { tab: Tab; active: boolean }) {
 	const compat = site ? compatOf(site.id) : null;
 
 	return (
-		<div className={`absolute inset-0 ${active ? "" : "pointer-events-none invisible"}`} aria-hidden={!active}>
+		<div className={`absolute ${box ? "" : "inset-0"} ${active ? "" : "pointer-events-none invisible"}`} style={box} aria-hidden={!active}>
 			<iframe ref={ref} className="eqx-frame" title={tab.title} allow="autoplay; fullscreen; clipboard-write; encrypted-media; picture-in-picture" allowFullScreen />
 			<AnimatePresence>
 				{tab.error && <ErrorView key="err" title="Equinox couldn't start the proxy" detail={tab.error} onRetry={() => location.reload()} />}
@@ -216,8 +220,9 @@ function SuspendedView({ tab }: { tab: Tab }) {
 	);
 }
 
-export const TabView = memo(function TabView({ tab, active }: { tab: Tab; active: boolean }) {
+/** `box` places the tab in split view; without it the tab fills the content area. */
+export const TabView = memo(function TabView({ tab, active, box }: { tab: Tab; active: boolean; box?: CSSProperties }) {
 	if (tab.url === HOME) return null;
 	if (tab.suspended) return active ? <SuspendedView tab={tab} /> : null;
-	return <ProxyTab tab={tab} active={active} />;
+	return <ProxyTab tab={tab} active={active} box={box} />;
 });

@@ -2,9 +2,13 @@ import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useStore } from "./state/store";
 import { HOME } from "./lib/url";
-import { Toolbar, BookmarksBar, FindBar } from "./browser/Toolbar";
+import { TabBar, AddressBar, BookmarksBar, FindBar } from "./browser/Toolbar";
 import { TabSidebar } from "./browser/Tabs";
 import { TabView } from "./browser/TabView";
+import { Reader } from "./browser/Reader";
+import { getFrame } from "./browser/frames";
+import { Omnibox } from "./browser/Omnibox";
+import { installSpotlight, spring } from "./lib/motion";
 import { Home } from "./home/Home";
 import { Toaster, toast } from "./components/ui/toast";
 import { MenuHost } from "./components/ui/primitives";
@@ -13,6 +17,7 @@ import { CursorTrail } from "./components/CursorTrail";
 import { handleKey, cycleTab } from "./browser/actions";
 import { startStatusPolling, useStatus } from "./lib/status";
 import { endPrivateSession, startEngine } from "./proxy/engine";
+import type { Tab } from "./state/store";
 import { prefersReducedMotion } from "./lib/perf";
 import { Onboarding } from "./components/Onboarding";
 
@@ -20,18 +25,95 @@ const Intro = lazy(() => import("./intro/Intro").then((m) => ({ default: m.Intro
 const SettingsPanel = lazy(() => import("./panels/Settings").then((m) => ({ default: m.SettingsPanel })));
 const Panels = lazy(() => import("./panels"));
 
+const PALETTE_VARS = { void: "--color-void", umbra: "--color-umbra", umbra2: "--color-umbra-2", penumbra: "--color-penumbra", line: "--color-line", mute: "--color-mute", silver: "--color-silver", corona: "--color-corona" } as const;
+
 function useApplySettings() {
 	const st = useStore((s) => s.settings);
+	useEffect(() => installSpotlight(), []);
 	useEffect(() => {
 		const html = document.documentElement;
-		html.dataset.theme = st.theme;
+		for (const [k, v] of Object.entries(PALETTE_VARS)) html.style.setProperty(v, st.palette[k as keyof typeof PALETTE_VARS]);
 		html.dataset.density = st.density;
+		html.dataset.font = st.font;
+		html.dataset.hover = st.hoverEffects;
+		html.dataset.toolbar = st.toolbarStyle;
+		if (st.light) html.dataset.light = "";
+		else delete html.dataset.light;
 		html.style.setProperty("--ui-scale", String(st.uiScale));
 		html.style.setProperty("--accent-a", st.accentA);
 		html.style.setProperty("--accent-b", st.accentB);
 		const reduce = st.reducedMotion === "on" || (st.reducedMotion === "system" && prefersReducedMotion());
 		html.dataset.reducedMotion = String(reduce);
+		document.querySelector('meta[name="theme-color"]')?.setAttribute("content", st.palette.void);
 	}, [st]);
+}
+
+/** Clicking into a proxied page doesn't bubble to us; the window blurs and the iframe gets focus instead. */
+function useFramePaneFocus(ids: string[] | null) {
+	useEffect(() => {
+		if (!ids) return;
+		const onBlur = () =>
+			setTimeout(() => {
+				const el = document.activeElement;
+				const id = ids.find((x) => getFrame(x)?.el === el);
+				if (id && id !== useStore.getState().activeId) useStore.getState().activate(id);
+			});
+		addEventListener("blur", onBlur);
+		return () => removeEventListener("blur", onBlur);
+	}, [ids?.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+function SplitHome({ tab, box }: { tab: Tab; box: React.CSSProperties }) {
+	const active = useStore((s) => s.activeId === tab.id);
+	return (
+		<div className="absolute grid place-items-center bg-void p-6" style={box} onPointerDown={() => !active && useStore.getState().activate(tab.id)}>
+			<div className="w-full max-w-[440px] text-center">
+				<p className="mb-4 text-[13px] text-silver">Open a site in this half</p>
+				{active ? <Omnibox value="" variant="hero" /> : <p className="text-[12px] text-mute">Click here, then search or enter a URL.</p>}
+			</div>
+		</div>
+	);
+}
+
+function SplitDivider({ ratio, onChange }: { ratio: number; onChange: (r: number) => void }) {
+	const ref = useRef<HTMLDivElement>(null);
+	const [drag, setDrag] = useState(false);
+	return (
+		<div
+			ref={ref}
+			role="separator"
+			aria-orientation="vertical"
+			aria-valuenow={Math.round(ratio * 100)}
+			aria-valuemin={20}
+			aria-valuemax={80}
+			aria-label="Resize split view"
+			tabIndex={0}
+			onKeyDown={(e) => {
+				if (e.key === "ArrowLeft") onChange(Math.max(0.2, ratio - 0.05));
+				if (e.key === "ArrowRight") onChange(Math.min(0.8, ratio + 0.05));
+			}}
+			onPointerDown={(e) => {
+				const box = ref.current!.parentElement!.getBoundingClientRect();
+				(e.target as HTMLElement).setPointerCapture(e.pointerId);
+				setDrag(true);
+				const move = (ev: PointerEvent) => onChange(Math.min(0.8, Math.max(0.2, (ev.clientX - box.left) / box.width)));
+				const up = () => {
+					setDrag(false);
+					removeEventListener("pointermove", move);
+					removeEventListener("pointerup", up);
+				};
+				addEventListener("pointermove", move);
+				addEventListener("pointerup", up);
+			}}
+			className="group absolute bottom-0 top-0 z-10 w-3 -translate-x-1/2 cursor-col-resize"
+			style={{ left: `${ratio * 100}%` }}
+		>
+			<span className={`absolute inset-y-0 left-1/2 w-px -translate-x-1/2 transition-colors ${drag ? "bg-silver" : "bg-line group-hover:bg-mute"}`} />
+			<span className={`absolute left-1/2 top-1/2 h-10 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full transition-all ${drag ? "h-14 bg-corona" : "bg-mute group-hover:bg-silver"}`} />
+			{/* While dragging, a shield keeps the iframes from eating pointer events. */}
+			{drag && <span className="fixed inset-0 cursor-col-resize" />}
+		</div>
+	);
 }
 
 function useTabSuspension() {
@@ -119,6 +201,10 @@ export default function App() {
 	const active = tabs.find((t) => t.id === activeId) || tabs[0];
 	const chromeRef = useRef<HTMLDivElement>(null);
 	useSwipe(chromeRef);
+	const split = useStore((s) => s.split);
+	const setSplit = useStore((s) => s.setSplit);
+	const splitOn = !!split && (activeId === split.a || activeId === split.b) && tabs.some((t) => t.id === split.a) && tabs.some((t) => t.id === split.b);
+	useFramePaneFocus(splitOn ? [split!.a, split!.b] : null);
 
 	const reduce = document.documentElement.dataset.reducedMotion === "true" || prefersReducedMotion();
 	const [showIntro, setShowIntro] = useState(() => !reduce && (st.intro === "always" || (st.intro === "first" && !st.introSeen)));
@@ -138,6 +224,7 @@ export default function App() {
 			useStore.getState().newTab(open);
 		}
 		const s = useStore.getState();
+		idle(() => import("./lib/backup").then((m) => m.maybeBackup()));
 		const restored = s.tabs.filter((t) => t.url !== HOME).length;
 		if (s.settings.startup === "restore" && restored > 0) toast(`Restored ${restored} tab${restored === 1 ? "" : "s"} from your last session`);
 		if (s.settings.lastVersion && s.settings.lastVersion !== __APP_VERSION__) toast(`Equinox was updated to ${__APP_VERSION__}`, { kind: "success" });
@@ -171,14 +258,22 @@ export default function App() {
 		document.title = active.url === HOME ? "Equinox" : `${active.title} · Equinox`;
 	}, [active.url, active.title]);
 
-	const onHome = active.url === HOME;
+	const onHome = active.url === HOME && !splitOn;
 	const chromeVisible = !toolbarHidden || peek;
+	const boxFor = (id: string): React.CSSProperties | undefined => {
+		if (!splitOn) return undefined;
+		const left = id === split!.a;
+		const r = split!.ratio;
+		return left ? { left: 0, top: 0, bottom: 0, width: `calc(${r * 100}% - 1px)` } : { top: 0, bottom: 0, right: 0, width: `calc(${(1 - r) * 100}% - 1px)` };
+	};
 
 	return (
 		<MotionConfig reducedMotion={reduce ? "always" : "never"} transition={{ duration: 0.25 * st.motionIntensity }}>
 			<div className="flex h-full w-full">
 				<AnimatePresence initial={false}>{st.verticalTabs && chromeVisible && <TabSidebar />}</AnimatePresence>
 				<div className="relative flex min-w-0 flex-1 flex-col">
+					{/* Home sits under the tab bar so its scene shows through, as in the 2.0 design. */}
+					<Home visible={onHome} isPrivate={active.private} introDone={introDone} />
 					{toolbarHidden && <div className="absolute inset-x-0 top-0 z-40 h-2" onPointerEnter={() => setPeek(true)} aria-hidden="true" />}
 					<AnimatePresence initial={false}>
 						{chromeVisible && (
@@ -189,18 +284,36 @@ export default function App() {
 								exit={{ height: 0, opacity: 0 }}
 								transition={{ type: "spring", stiffness: 400, damping: 40 }}
 								onPointerLeave={() => setPeek(false)}
-								className={`relative z-30 shrink-0 border-b border-line bg-umbra ${toolbarHidden ? "absolute inset-x-0 top-0 shadow-2xl" : ""} ${active.private ? "shadow-[inset_0_-1px_0_0_var(--color-private)]" : ""}`}
+								className={`relative z-30 shrink-0 transition-[background-color,border-color] duration-500 ${
+									onHome ? "border-b border-transparent bg-transparent" : `border-b border-line ${st.toolbarStyle === "glass" ? "bg-umbra/80 backdrop-blur-xl" : "bg-umbra"}`
+								} ${toolbarHidden ? "absolute inset-x-0 top-0 shadow-2xl" : ""} ${active.private && !onHome ? "shadow-[inset_0_-1px_0_0_var(--color-private)]" : ""}`}
 							>
-								<Toolbar />
-								{st.showBookmarksBar && <BookmarksBar />}
+								<TabBar />
+								<AnimatePresence initial={false}>
+									{!onHome && (
+										<motion.div key="addr" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={spring.layout} className="overflow-hidden">
+											<AddressBar />
+										</motion.div>
+									)}
+								</AnimatePresence>
+								{st.showBookmarksBar && !onHome && <BookmarksBar />}
 							</motion.header>
 						)}
 					</AnimatePresence>
-					<main className="relative min-h-0 flex-1 overflow-hidden">
-						<Home visible={onHome} isPrivate={active.private} introDone={introDone} />
-						{tabs.map((t) => (
-							<TabView key={t.id} tab={t} active={t.id === activeId} />
-						))}
+					<main className={`relative min-h-0 flex-1 overflow-hidden ${onHome ? "pointer-events-none" : ""}`}>
+						{tabs.map((t) => {
+							const inSplit = splitOn && (t.id === split!.a || t.id === split!.b);
+							if (inSplit && t.url === HOME) return <SplitHome key={t.id} tab={t} box={boxFor(t.id)!} />;
+							return <TabView key={t.id} tab={t} active={inSplit || t.id === activeId} box={inSplit ? boxFor(t.id) : undefined} />;
+						})}
+						{splitOn && (
+							<>
+								<SplitDivider ratio={split!.ratio} onChange={(ratio) => setSplit({ ...split!, ratio })} />
+								{/* The focused half gets a quiet outline so the address bar's target is clear. */}
+								<motion.div layout transition={spring.layout} className="pointer-events-none absolute z-[5] rounded-[2px] shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--color-silver)_35%,transparent)]" style={boxFor(activeId)} />
+							</>
+						)}
+						<AnimatePresence>{!onHome && <Reader key="reader" />}</AnimatePresence>
 						<FindBar />
 					</main>
 				</div>
