@@ -126,6 +126,24 @@ export async function createEquinoxServer(overrides = {}) {
 		load: sockets.count < cfg.maxSocketsTotal * 0.8 ? "normal" : "high",
 	}));
 
+	// Search suggestions from a fixed upstream (no user-controlled destination, so no SSRF surface).
+	const suggestCache = new Map();
+	fastify.get("/api/suggest", async (req, reply) => {
+		const q = String(req.query.q || "").slice(0, 120).trim();
+		if (!q) return [];
+		if (suggestCache.has(q)) return suggestCache.get(q);
+		try {
+			const r = await fetch(`https://duckduckgo.com/ac/?type=list&q=${encodeURIComponent(q)}`, { signal: AbortSignal.timeout(2500), headers: { "User-Agent": "Mozilla/5.0 Equinox" } });
+			const d = await r.json();
+			const list = Array.isArray(d?.[1]) ? d[1].filter((s) => typeof s === "string").slice(0, 8) : [];
+			suggestCache.set(q, list);
+			if (suggestCache.size > 2000) suggestCache.delete(suggestCache.keys().next().value);
+			return list;
+		} catch {
+			return reply.code(200).send([]);
+		}
+	});
+
 	const stats = () => {
 		const mem = process.memoryUsage();
 		return {

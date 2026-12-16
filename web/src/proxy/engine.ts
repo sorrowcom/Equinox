@@ -9,6 +9,7 @@ export type ScramFrame = {
 	forward(): void;
 	reload(): void;
 	hooks: any;
+	prefix: string;
 };
 
 type EngineState = "idle" | "starting" | "ready" | "error";
