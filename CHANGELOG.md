@@ -1,5 +1,68 @@
 # Changelog
 
+## 2.0.0 (2026-12-16): the Motion Update
+
+### Connection reliability
+- When a page fails to load, Equinox now finds out why. It checks the server, then the relay
+  WebSocket, then the site, and says which one failed and what to do. If the relay is healthy
+  it retries once by itself. Replaces Scramjet's raw "Could not connect to server" page.
+- The relay prefers IPv4 when resolving sites (`dns_result_order: ipv4first`), which fixes
+  failures on networks that advertise IPv6 but can't route it. The private-address filter is
+  unchanged and still applies to whichever address is chosen.
+- Stale service workers from other apps on the same origin are removed. A service worker that
+  never starts now times out after 15 seconds with a readable error.
+
+### Home and motion
+- A new home page: a new mark and metal wordmark that react to the cursor, a search bar with an
+  engine picker and grouped suggestions (open tabs, quick access, bookmarks, history, search),
+  quick access with Wikipedia, GitHub, Hacker News, MDN and Python, and shortcut collections
+  (Popular, Recent, Most visited). Connection status sits bottom left, Customize bottom right.
+- Seven scenes: Horizon, Eclipse, Orbit (the globe), Celestial, Singularity, Minimal and Custom,
+  plus your own image. They crossfade when you switch and pause while you're on a website.
+- A cinematic opening: a point of light, converging particles, the eclipse ring, the mark drawing
+  in, the wordmark and a light sweep, then the ring grows into the planet's horizon. Later
+  launches play a short version. A key or click fast-forwards it, and it's skipped entirely
+  with reduced motion.
+- Eight cursor effects (Stardust, Particle trail, Comet, Fluid ribbon, Soft glow, Orbit, Minimal,
+  Off) with length, density, size, speed, glow, opacity, fade and colour. Canvas-based, using a
+  pre-rendered glow sprite. Off on touch screens and with reduced motion.
+- Magnetic buttons, cursor lighting, tilting tiles and a conic focus ring on the search bar, all
+  adjustable (Full, Subtle, Off).
+
+### Browsing
+- Workspaces, each with its own tabs, name, icon and colour, and optionally separate cookies that
+  are never written to disk. They can be exported and imported. Switch with Alt+Shift+Left/Right.
+- Resizable split view (Alt+Shift+S), reading mode (Alt+Shift+R), picture-in-picture, per-site
+  page zoom (Ctrl +/-, remembered per site), session snapshots, and a startup page.
+- Tab hover cards, three tab styles, a compact layout and a glass toolbar. The address row only
+  appears on websites.
+
+### Customisation
+- Theme Studio with nine built-in themes: Equinox Original, Obsidian, Midnight, Platinum, Eclipse,
+  Celestial, Aurora, Monochrome and Singularity. Every colour can be edited live, and themes can be
+  saved, duplicated, imported and exported. Imported files are size-limited, and every value is
+  validated against a fixed list of keys, hex colours, enums and ranges. Nothing in them runs.
+- Five graphics presets, from Ultra performance (no WebGL scenes) to Ultra quality. Scenes lower
+  their render resolution when frames slow down. If that isn't enough they step the preset down,
+  but never below Performance on their own, and they say so when they do.
+- Daily settings backups in the browser (last 5), restorable from Settings.
+
+### Privacy, security and the server
+- A Privacy and Security Center that explains who can see what, with the related controls.
+- An admin dashboard in the app: live graphs of relay connections, requests per second, CPU and
+  memory, plus counters. It needs the admin token, which it keeps only in memory. The server keeps
+  10 minutes of samples. It records counts only, never addresses or URLs.
+
+### Launcher 2.0
+- An animated mark and wordmark, graphs for CPU, memory and connections, log search with
+  highlighting and level filters, copy logs, profiles (named port and network settings),
+  settings backups on every change (last 10), an option to turn off automatic restart, a copy
+  button for the dashboard token, and a troubleshooting section.
+- Verified updates: "Download and verify" fetches the release file for your system and the
+  release's `SHA256SUMS`. It keeps the file only if the hash matches. It never runs the file.
+- The free-port check now also tries to connect, because on Windows a bind to 127.0.0.1 can
+  succeed while another server holds 0.0.0.0 on the same port.
+
 ## 1.0.0 (2026-12-16)
 
 First release.

@@ -50,6 +50,19 @@ node launcher/test/smoke.mjs "<path to Equinox Launcher.exe>"
 - **electron-builder drops `node_modules` from extraResources.** `launcher/scripts/after-pack.js`
   copies the server's dependencies back in. Don't remove it.
 
+- **`--sweep` is a registered `<angle>`** (the search bar's conic ring). Don't reuse it for a
+  percentage: an invalid registered value silently drops the whole declaration. The wordmark's
+  light band uses `--shine`.
+- **Home renders under the tab bar** (so the scene shows through) and before it in the DOM. Tests
+  must target the visible search box: use `omnibox(page)` from `tests/e2e/helpers.ts`.
+- **Auto-adapt only counts frames while the page is visible and focused.** Background or hidden
+  panes are throttled and look slow, which once stepped the preset down to Ultra performance.
+- **Every cookie session is its own Scramjet controller** (`getController(session)` in
+  `web/src/proxy/engine.ts`): `null` is shared, `"private"` is private tabs, and `w-<id>` is an
+  isolated workspace. Each one has `persistCookies` replaced with a no-op.
+- **The portable launcher can't be driven by `smoke.mjs`.** It unpacks itself and starts a child
+  process. Check it by launching it and polling `/api/health` for the new version.
+
 ## Open issues
 
 See [PROGRESS.md](PROGRESS.md) for what is and isn't verified, and [ROADMAP.md](ROADMAP.md) for

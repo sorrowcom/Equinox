@@ -1,6 +1,6 @@
 # Roadmap
 
-Ideas for after 1.0, roughly in priority order. Nothing here is promised.
+Ideas for after 2.0, roughly in priority order. Nothing here is promised.
 
 ## Next
 - **Compatibility in a real browser.** Re-run the suite with headed Chrome and Firefox, and from
@@ -10,6 +10,11 @@ Ideas for after 1.0, roughly in priority order. Nothing here is promised.
 - **Downloads.** Route site-initiated downloads through the proxy and add a real downloads panel.
   Today the panel explains why downloads aren't supported.
 - **Live tab audio indicator** that follows media playback rather than updating on page load.
+- **Per-workspace site storage.** Separate cookies already work; localStorage and IndexedDB are
+  still shared per site, pending storage isolation in Scramjet.
+- **Optional sync accounts** for settings, bookmarks and workspaces across devices. Not built in
+  2.0: it needs a storage backend and an account system that operators would have to run.
+- **Firefox and Safari animation QA.** 2.0's motion was profiled in Chromium only.
 - **Signed launcher builds** for Windows (Authenticode) and macOS (notarisation), to remove
   SmartScreen and Gatekeeper warnings.
 

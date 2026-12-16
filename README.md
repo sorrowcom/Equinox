@@ -28,8 +28,9 @@ server, which fetches them. This is a real proxy, not an iframe of the original 
 
 Download from the [latest release](https://github.com/sorrowcom/Equinox/releases/latest) and
 check the file against `SHA256SUMS.txt`. The launcher includes everything it needs: no Node.js
-required. It starts the server, shows health, logs, CPU and memory, and opens Equinox in your
-browser.
+required. It starts, stops and restarts the server, recovers from crashes, and shows health and
+live graphs. It also has searchable logs, profiles and settings backups, copies the dashboard
+token, and can download updates, keeping a file only if its SHA-256 matches the release's.
 
 | Platform | File | Tested |
 | --- | --- | --- |
@@ -67,24 +68,29 @@ For development, `npm run dev` runs Vite with hot reload on port 5173, plus the 
 
 ## Features
 
-- **Browser shell:** tabs with drag reordering, pinning, groups, duplicate, reopen closed, tab
-  search, vertical tabs and session restore. Also back/forward/reload, an address bar with
-  suggestions (sites, bookmarks, history, search) and bangs (`!w`, `!g`, `!b`, `!d`, `!br`, `!s`),
-  find in page, mute, zoom, fullscreen, and a collapsible toolbar.
-- **Home page:** an interactive WebGL globe with the equinox terminator, quick-access shortcuts
-  (folders, favourites, custom names and icons, drag to rearrange), recent and most-visited sites,
-  and a site directory with compatibility labels.
+- **Home:** seven animated scenes (Horizon, Eclipse, Orbit, Celestial, Singularity, Minimal,
+  Custom) or your own image. Also a search bar with an engine picker and grouped suggestions,
+  quick access with folders and drag to rearrange, Popular, Recent and Most visited collections,
+  and live connection status.
+- **Motion:** a cinematic opening with a short version for later launches, a cursor-reactive
+  wordmark, eight cursor effects and adjustable hover effects. Reduced motion turns all of it
+  off.
+- **Browsing:** tabs with drag, pins, groups, hover cards, search, vertical tabs and session
+  restore. Plus workspaces (optionally with separate cookies), resizable split view, reading
+  mode, picture-in-picture, per-site zoom, snapshots, find in page and bangs (`!w`, `!g`, `!b`,
+  `!d`, `!br`, `!s`).
+- **When a page won't load,** Equinox says whether the server, the relay connection or the site
+  is the problem, and retries once by itself.
+- **Theme Studio:** nine themes, live colour editing, and save, duplicate, import and export.
 - **Private tabs:** a separate proxy controller whose cookies and history are never saved.
-- **Command palette** (`Ctrl K` / `⌘K`), searchable settings with import and export,
-  rebindable shortcuts, bookmarks import and export (browser HTML format), history,
-  onboarding, a help centre and built-in diagnostics.
-- **Graphics presets:** Performance, Balanced, Quality and Custom. A recommendation is based on
-  your device, and quality adapts if the frame rate drops. Reduced motion is respected throughout,
-  and the cursor trail is off on touch devices.
-- **Installable PWA** that works alongside Scramjet's service worker, plus a standalone window
-  mode.
+- **Privacy and Security Center**, a server dashboard (admin token), a command palette
+  (`Ctrl K`), searchable settings with daily backups, rebindable shortcuts, and bookmarks import
+  and export.
+- **Graphics presets** from Ultra performance (no WebGL) to Ultra quality. Resolution adapts
+  when frames slow down.
+- **Installable PWA** that works alongside Scramjet's service worker.
 
-![Browsing Wikipedia through Equinox](docs/screenshots/browsing.png)
+![Theme Studio](docs/screenshots/themes.png)
 
 ### Keyboard shortcuts
 
@@ -94,6 +100,8 @@ Every shortcut can be changed in Settings → Browsing.
 | Action | Keys | Action | Keys |
 | --- | --- | --- | --- |
 | Command palette | `Ctrl K` | New tab | `Alt T` |
+| Split view | `Alt Shift S` | Reading mode | `Alt Shift R` |
+| Next / previous workspace | `Alt Shift →` / `Alt Shift ←` | Page zoom | `Ctrl +` / `Ctrl -` / `Ctrl 0` |
 | Close tab | `Alt W` | Reopen closed tab | `Alt Shift T` |
 | Private tab | `Alt Shift P` | Next / previous tab | `Alt →` / `Alt ←` |
 | Address bar | `Alt L` | Reload | `Alt R` |
@@ -103,11 +111,12 @@ Every shortcut can be changed in Settings → Browsing.
 
 ## Compatibility
 
-All 61 directory sites were loaded through the proxy in an automated run, and every screenshot
+All 61 directory sites in 1.0 were loaded through the proxy in an automated run, and every screenshot
 was reviewed: **46 load, 7 load partially and 8 don't work**. YouTube search and playback, Twitch
 live video, Reddit, Wikipedia and Startpage search were checked in more depth. Google, DuckDuckGo
 and Brave searches hit bot checks or errors, so **Startpage is the default search engine**.
-X, Threads and Instagram rendered blank.
+X, Threads and Instagram rendered blank. Python (python.org), added to quick access in 2.0, has
+not been tested yet and is labelled that way.
 
 The tests ran in a headless browser, and some sites block those specifically. Results in an
 ordinary browser and from datacenter IPs have not been measured. The full table, the method and
@@ -115,9 +124,14 @@ its limits are in [COMPATIBILITY.md](COMPATIBILITY.md).
 
 ## Performance
 
-These numbers come from Playwright and the browser's Performance APIs, not Lighthouse (Lighthouse
-failed to run in the test environment). Measured on 2026-12-16 against a local production build,
-with the median of three runs, home page, 1440×900, globe on Balanced:
+**2.0 frame timing.** The home page with the Horizon scene on Balanced averaged 4.2 ms a frame,
+with a 95th percentile of 4.3 ms and no frames over 20 ms out of 180. That was measured on
+2026-12-16 in Chromium on a 240 Hz development machine with `requestAnimationFrame` deltas; see
+[PROGRESS.md](PROGRESS.md) for the method. Load times were not re-measured for 2.0.
+
+**1.0 load times.** These come from Playwright and the browser's Performance APIs, not Lighthouse
+(Lighthouse failed to run in the test environment). Measured on 2026-12-16 against a local 1.0
+production build, with the median of three runs, home page, 1440×900, globe on Balanced:
 
 | | First contentful paint | Search box ready | Layout shift | Globe frame rate | Transferred |
 | --- | --- | --- | --- | --- | --- |
@@ -153,6 +167,8 @@ no browsing URLs are logged. These protections are covered by tests in `tests/un
 - The about:blank "cloaking" some proxies offer is deliberately not included. Equinox always
   identifies itself as Equinox.
 - The tab audio indicator updates when a page loads, not live.
+- Workspaces with separate cookies still share each site's local storage.
+- 2.0's animations were profiled in Chromium only.
 
 ## Credits and license
 

@@ -24,10 +24,19 @@ tool for abusing third parties. Each protection below has an automated test in
 | Admin API exposure | `/api/admin/stats` is disabled unless a token of 24+ characters is set. It takes Bearer auth only (no cookies), with constant-time comparison. |
 | Serving arbitrary files from `node_modules` | Only seven named Scramjet runtime files are served, each by an explicit allow-list. |
 | XSS and clickjacking of the Equinox UI | A strict Content-Security-Policy, `frame-ancestors 'self'`, `X-Content-Type-Options`, `Referrer-Policy: no-referrer`, COOP, a restrictive `Permissions-Policy`, and HSTS over HTTPS. |
+| Rebinding to an unroutable or unexpected address family | The relay resolves with `dns_result_order: ipv4first` (one address per lookup); the private-address check runs on the chosen address either way. Tested in `server.test.js`. |
+| Malicious theme or workspace files | Imports are size-capped (64 KB themes, 256 KB workspaces), parsed as JSON only, and every value is checked against a fixed list of keys, hex colours, enums, numeric ranges and `http(s)` URLs. Unknown keys are dropped. No file can run code or inject CSS. |
 | Leaking browsing history from the server | At the default `warn` log level, no request URLs or destinations are logged. Authorization and cookie headers are redacted. |
 
 The launcher starts its server with a fresh random admin token on each run, and binds to
-`127.0.0.1` unless you choose to listen on the local network.
+`127.0.0.1` unless you choose to listen on the local network. The in-app server dashboard keeps
+that token in memory only, while its panel is open. The dashboard's history holds counts
+(connections, requests, CPU, memory), never addresses or URLs, and a unit test checks that
+loopback addresses never appear in the stats.
+
+The launcher's "Download and verify" only accepts files under
+`https://github.com/sorrowcom/Equinox/releases/download/`. It keeps a file only when its SHA-256
+matches the release's `SHA256SUMS`, and it never runs what it downloads.
 
 ## What Equinox does not protect against
 
@@ -41,6 +50,11 @@ The launcher starts its server with a fresh random admin token on each run, and 
   accounts.
 - **Private tabs** only keep history and cookies off your device. They don't hide anything from
   the server or the network.
+- **Workspaces with separate cookies** keep sign-ins apart, but site local storage and IndexedDB
+  are still shared per site across all tabs, because Scramjet scopes storage per site, not per
+  controller.
+- **No about:blank cloaking.** Equinox never disguises itself as another site or hides in an
+  about:blank page. Nothing in it is meant to get around network or administrator monitoring.
 
 ## Dependencies
 

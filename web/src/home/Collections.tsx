@@ -96,7 +96,7 @@ export function Collections({ children, showRecent }: { children: ReactNode; sho
 				</motion.div>
 			</AnimatePresence>
 			{tabs.length > 1 && (
-				<div role="tablist" aria-label="Shortcut collections" className="mt-4 flex items-center gap-0.5 rounded-full p-0.5 opacity-60 transition-opacity duration-300 hover:opacity-100 focus-within:opacity-100">
+				<div role="tablist" aria-label="Shortcut collections" className="mt-4 flex items-center gap-0.5 rounded-full p-0.5 opacity-85 transition-opacity duration-300 hover:opacity-100 focus-within:opacity-100">
 					{tabs.map((t) => (
 						<button key={t.id} role="tab" aria-selected={coll === t.id} onClick={() => setColl(t.id)} className={`relative rounded-full px-3 py-1 text-[11.5px] transition-colors ${coll === t.id ? "text-corona" : "text-mute hover:text-silver"}`}>
 							{coll === t.id && <motion.span layoutId="coll-pill" transition={spring.snappy} className="absolute inset-0 rounded-full bg-umbra-2 shadow-[inset_0_0_0_1px_var(--color-line)]" />}

@@ -136,3 +136,9 @@ Sorted by label. The notes are copied from `web/src/data/compat.json`.
 | Vimeo | Doesn't work | Shows a Cloudflare security check (seen with a headless test browser) |
 | Wolfram Alpha | Doesn't work | Returned 403 Forbidden |
 | X | Doesn't work | Blank page after load |
+
+## Added in 2.0
+
+| Site | Result |
+| --- | --- |
+| Python (python.org) | Not tested yet. Labelled "Not tested" in the app until the suite runs it. |
