@@ -207,6 +207,9 @@ void main(){
   float d = max(r - uR, 0.0);
   float breathe = 0.92 + 0.08*sin(uTime*0.35);
   float g = exp(-d / (uR*0.012)) * 0.9 + exp(-d / (uR*0.06)) * 0.35 + exp(-d / (uR*0.25)) * 0.12;
+  // Inside the planet only a thin band of light under the rim; the body stays dark.
+  float inside = max(uR - r, 0.0);
+  if (r < uR) g = exp(-inside / (uR*0.005)) * 0.9 + exp(-inside / (uR*0.03)) * 0.06;
   vec3 c = mix(uB, uA, smoothstep(0.0, uR*0.2, d)) * g * uGlow * breathe;
   gl_FragColor = vec4(c, 1.0);
 }`;

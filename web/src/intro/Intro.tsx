@@ -1,56 +1,93 @@
-// Startup sequence: darkness, a point of light, a ring, an eclipse, the wordmark, then the app.
-// The app is already mounted and working underneath; this overlay never delays readiness.
+// Opening sequence: a point of light, particles converging, the eclipse ring, the mark drawing in,
+// the wordmark, a light sweep, then the ring grows into the planet's horizon and the home page
+// arrives underneath. The app is mounted and working the whole time; this never delays readiness.
+// Any key or click fast-forwards it (the motion stays continuous rather than cutting away).
 import { useLayoutEffect, useRef } from "react";
 import gsap from "gsap";
+import { MARK } from "../components/ui/Logo";
 
-export function Intro({ onDone }: { onDone: () => void }) {
+const SPARKS = 44;
+
+export function Intro({ short, onReveal, onDone }: { short: boolean; onReveal: () => void; onDone: () => void }) {
 	const root = useRef<HTMLDivElement>(null);
-	const done = useRef(false);
+	const flags = useRef({ revealed: false, done: false });
+	const reveal = () => {
+		if (flags.current.revealed) return;
+		flags.current.revealed = true;
+		onReveal();
+	};
 	const finish = () => {
-		if (done.current) return;
-		done.current = true;
+		if (flags.current.done) return;
+		flags.current.done = true;
+		reveal();
 		onDone();
 	};
 
 	useLayoutEffect(() => {
 		const el = root.current!;
 		const q = gsap.utils.selector(el);
-		const sparks = q("[data-spark]");
+		let tl: gsap.core.Timeline;
 		const ctx = gsap.context(() => {
-			const tl = gsap.timeline({ defaults: { ease: "expo.out" }, onComplete: finish });
-			tl.set(q("[data-ring]"), { strokeDasharray: 440, strokeDashoffset: 440 })
-				.fromTo(q("[data-point]"), { scale: 0, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.5, ease: "power2.out" })
-				.to(q("[data-point]"), { scale: 0.4, duration: 0.25, ease: "power2.in" })
-				.to(q("[data-ring]"), { strokeDashoffset: 0, duration: 0.9, ease: "expo.inOut" }, "<0.05")
-				.to(q("[data-point]"), { opacity: 0, duration: 0.3 }, "<0.2")
-				.fromTo(
-					sparks,
-					{ x: 0, y: 0, opacity: 0, scale: 1 },
-					{
-						x: () => gsap.utils.random(-140, 140),
-						y: () => gsap.utils.random(-140, 140),
-						opacity: () => gsap.utils.random(0.4, 1),
-						scale: 0.2,
-						duration: 1.2,
-						stagger: 0.008,
-						ease: "expo.out",
-					},
-					"<",
-				)
-				.to(sparks, { opacity: 0, duration: 0.6 }, "<0.6")
-				.fromTo(q("[data-moon]"), { x: 60, y: -60, opacity: 0 }, { x: 0, y: 0, opacity: 1, duration: 0.85, ease: "expo.inOut" }, "-=1.1")
-				.fromTo(q("[data-glow]"), { opacity: 0, scale: 0.8 }, { opacity: 1, scale: 1, duration: 1 }, "<0.35")
-				.fromTo(q("[data-horizon]"), { scaleX: 0 }, { scaleX: 1, duration: 0.8, ease: "expo.inOut" }, "<0.1")
-				.fromTo(q("[data-l]"), { yPercent: 120, opacity: 0 }, { yPercent: 0, opacity: 1, duration: 0.8, stagger: { each: 0.045, from: "center" } }, "<0.15")
-				.to(el, { opacity: 0, scale: 1.04, duration: 0.6, ease: "power2.inOut" }, "+=0.35");
+			const ring = q("[data-ring]");
+			const blade = q("[data-blade]");
+			const letters = q("[data-l]");
+			const sparks = q("[data-spark]");
+			const halo = q("[data-halo]");
+			const mark = q("[data-mark]");
+			// Where the planet's rim sits in the Horizon scene: the ring grows to meet it.
+			const W = innerWidth;
+			const H = innerHeight;
+			const markBox = (mark[0] as Element).getBoundingClientRect();
+			const R = Math.max(W * 0.95, 900);
+			const scale = R / (markBox.width * (MARK.ring.r / 64));
+			const dy = H * 0.72 + R - (markBox.top + markBox.height / 2);
+			const dx = W / 2 - (markBox.left + markBox.width / 2);
+			const ringLen = 2 * Math.PI * MARK.ring.r;
+
+			tl = gsap.timeline({ defaults: { ease: "expo.out" }, onComplete: finish });
+			gsap.set(ring, { strokeDasharray: ringLen, strokeDashoffset: ringLen });
+			gsap.set(blade, { opacity: 0, scale: 0.6, transformOrigin: "32px 32px" });
+			gsap.set(letters, { yPercent: 110, opacity: 0, "--shine": "-60%" });
+			if (!short) {
+				const pt = q("[data-point]");
+				tl.fromTo(pt, { scale: 0, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.6, ease: "power2.out" })
+					// Sparks start scattered and fall inward, feeding the point.
+					.fromTo(
+						sparks,
+						{ x: () => gsap.utils.random(-260, 260), y: () => gsap.utils.random(-200, 200), opacity: 0, scale: () => gsap.utils.random(0.6, 1.6) },
+						{ x: 0, y: 0, opacity: 1, scale: 0.3, duration: 1.1, stagger: { each: 0.012, from: "random" }, ease: "power3.in" },
+						0.1,
+					)
+					.to(sparks, { opacity: 0, duration: 0.2 }, ">-0.15")
+					.to(pt, { scale: 1.6, duration: 0.25, ease: "power2.in" }, "<")
+					.to(pt, { scale: 0, opacity: 0, duration: 0.5, ease: "expo.out" }, ">")
+					.fromTo(halo, { opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1, duration: 1.2 }, "<");
+			}
+			tl.to(ring, { strokeDashoffset: 0, duration: short ? 0.7 : 1.1, ease: "expo.inOut" }, short ? 0 : "<0.05")
+				.to(blade, { opacity: 1, scale: 1, duration: short ? 0.5 : 0.8, ease: "back.out(1.6)" }, short ? 0.35 : "<0.55")
+				.to(letters, { yPercent: 0, opacity: 1, duration: 0.8, stagger: 0.045 }, short ? 0.45 : "<0.15")
+				.to(letters, { "--shine": "160%", duration: 0.8, stagger: 0.06, ease: "power2.inOut" }, short ? 0.8 : "<0.45")
+				.addLabel("reveal", short ? 1.25 : "+=0.15")
+				.call(reveal, [], "reveal")
+				// The ring swells into the horizon; the letters lift away; the dark lifts off the scene.
+				.to(q("[data-word]"), { y: -24, opacity: 0, filter: "blur(6px)", duration: 0.6, ease: "power2.in" }, "reveal")
+				.to(blade, { opacity: 0, duration: 0.3 }, "reveal")
+				.to(halo, { opacity: 0, duration: 0.5 }, "reveal")
+				.to(mark, { x: dx, y: dy, scale, duration: 1.3, ease: "expo.inOut" }, "reveal")
+				.to(ring, { strokeWidth: 0.25, duration: 1.3, ease: "expo.inOut" }, "reveal")
+				.to(q("[data-veil]"), { opacity: 0, duration: 1.1, ease: "power2.inOut" }, "reveal+=0.25")
+				.to(mark, { opacity: 0, duration: 0.5 }, "reveal+=0.95");
 		}, el);
 		const skip = (e: Event) => {
 			if (e instanceof KeyboardEvent && ["Shift", "Control", "Alt", "Meta"].includes(e.key)) return;
-			gsap.to(el, { opacity: 0, duration: 0.25, onComplete: finish });
+			tl?.timeScale(6);
 		};
-		addEventListener("keydown", skip, { once: true });
-		el.addEventListener("pointerdown", skip, { once: true });
+		addEventListener("keydown", skip);
+		el.addEventListener("pointerdown", skip);
+		// Safety net: never leave the overlay up, whatever happens to the timeline.
+		const guard = setTimeout(finish, 9000);
 		return () => {
+			clearTimeout(guard);
 			removeEventListener("keydown", skip);
 			ctx.revert();
 		};
@@ -58,45 +95,44 @@ export function Intro({ onDone }: { onDone: () => void }) {
 	}, []);
 
 	return (
-		<div ref={root} className="fixed inset-0 z-[200] grid cursor-pointer place-items-center bg-void" role="presentation">
-			<div className="relative flex flex-col items-center">
-				<svg width="168" height="168" viewBox="0 0 168 168" className="overflow-visible" aria-hidden="true">
-					<defs>
-						<linearGradient id="intro-ring" x1="14" y1="84" x2="154" y2="84" gradientUnits="userSpaceOnUse">
-							<stop offset="0" stopColor="var(--accent-a)" />
-							<stop offset="1" stopColor="var(--accent-b)" />
-						</linearGradient>
-						<filter id="intro-blur" x="-50%" y="-50%" width="200%" height="200%">
-							<feGaussianBlur stdDeviation="7" />
-						</filter>
-						<radialGradient id="intro-point">
-							<stop offset="0" stopColor="#fff" />
-							<stop offset="0.35" stopColor="var(--accent-b)" stopOpacity="0.8" />
-							<stop offset="1" stopColor="var(--accent-b)" stopOpacity="0" />
-						</radialGradient>
-					</defs>
-					<g data-glow style={{ transformOrigin: "84px 84px" }}>
-						<circle cx="84" cy="84" r="70" stroke="url(#intro-ring)" strokeWidth="9" fill="none" filter="url(#intro-blur)" opacity="0.55" />
-					</g>
-					<circle data-ring cx="84" cy="84" r="70" stroke="url(#intro-ring)" strokeWidth="2.5" fill="none" transform="rotate(-90 84 84)" />
-					<g data-moon>
-						<circle cx="96" cy="72" r="60" fill="var(--color-void)" />
-					</g>
-					<circle data-point cx="84" cy="84" r="22" fill="url(#intro-point)" style={{ transformOrigin: "84px 84px" }} />
-					{Array.from({ length: 36 }, (_, i) => (
-						<circle key={i} data-spark cx="84" cy="84" r={i % 3 ? 1.2 : 1.8} fill={i % 2 ? "var(--accent-a)" : "var(--accent-b)"} opacity="0" />
-					))}
-					<line data-horizon x1="10" y1="122" x2="158" y2="122" stroke="url(#intro-ring)" strokeWidth="1.5" strokeLinecap="round" style={{ transformOrigin: "84px 122px" }} />
-				</svg>
-				<div className="mt-8 flex overflow-hidden text-[clamp(1.6rem,4vw,2.4rem)] font-[200] tracking-[0.42em] text-corona" aria-label="Equinox">
-					{"EQUINOX".split("").map((c, i) => (
-						<span key={i} data-l className="inline-block" aria-hidden="true">
-							{c}
-						</span>
-					))}
+		<div ref={root} className="fixed inset-0 z-[200] cursor-pointer overflow-hidden" role="presentation">
+			<div data-veil className="absolute inset-0 bg-void" />
+			<div className="absolute inset-0 grid place-items-center">
+				<div className="relative flex items-center gap-[0.32em] text-[clamp(44px,11.5vw,76px)]">
+					<div data-halo className="pointer-events-none absolute left-[0.5em] top-1/2 size-[3.2em] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-0" style={{ background: "radial-gradient(closest-side, color-mix(in oklab, var(--accent-b) 22%, transparent), transparent)" }} />
+					<svg data-mark viewBox="0 0 64 64" className="relative size-[1.12em] overflow-visible" aria-hidden="true">
+						<defs>
+							<linearGradient id="intro-metal" x1="10" y1="10" x2="54" y2="54" gradientUnits="userSpaceOnUse">
+								<stop offset="0" stopColor="#ffffff" />
+								<stop offset="0.5" stopColor="var(--accent-a)" />
+								<stop offset="1" stopColor="#ffffff" />
+							</linearGradient>
+							<radialGradient id="intro-point">
+								<stop offset="0" stopColor="#fff" />
+								<stop offset="0.3" stopColor="var(--accent-b)" stopOpacity="0.85" />
+								<stop offset="1" stopColor="var(--accent-b)" stopOpacity="0" />
+							</radialGradient>
+						</defs>
+						<circle data-ring cx={MARK.ring.cx} cy={MARK.ring.cy} r={MARK.ring.r} fill="none" stroke="url(#intro-metal)" strokeWidth="4.5" transform="rotate(-140 32 32)" style={{ filter: "drop-shadow(0 0 6px rgba(255,255,255,0.45))" }} />
+						<g data-blade>
+							<path d={MARK.cut} fill="none" stroke="var(--color-void)" strokeWidth="5" strokeLinecap="round" />
+							<path d={MARK.blade} fill="url(#intro-metal)" />
+						</g>
+						<circle data-point cx="32" cy="32" r="14" fill="url(#intro-point)" opacity="0" style={{ transformOrigin: "32px 32px" }} />
+						{Array.from({ length: SPARKS }, (_, i) => (
+							<circle key={i} data-spark cx="32" cy="32" r={i % 3 ? 0.7 : 1.1} fill={i % 2 ? "var(--accent-a)" : "#fff"} opacity="0" />
+						))}
+					</svg>
+					<div data-word className="flex overflow-hidden pb-[0.08em] font-[640] leading-none tracking-[-0.045em]" aria-label="Equinox">
+						{"Equinox".split("").map((c, i) => (
+							<span key={i} data-l className="metal inline-block" aria-hidden="true">
+								{c}
+							</span>
+						))}
+					</div>
 				</div>
 			</div>
-			<button onClick={finish} className="absolute bottom-6 right-6 text-[12px] text-mute hover:text-corona">
+			<button onClick={finish} className="absolute bottom-6 right-6 rounded-[8px] px-2.5 py-1.5 text-[12px] text-mute transition-colors hover:text-corona">
 				Skip intro
 			</button>
 		</div>

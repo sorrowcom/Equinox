@@ -2,7 +2,7 @@
 // session-only cookie jar. The switcher is a small pill in the tab bar; managing lives in a panel.
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
-import { Briefcase, BookOpen, Gamepad2, Music, Orbit, Layers, Code2, Film, Plus, Trash2, Download, Upload, Check, Cookie, Rows3, type LucideIcon } from "lucide-react";
+import { Briefcase, BookOpen, Gamepad2, Music, Orbit, Layers, Code2, Film, Plus, Trash2, Download, Upload, Check, Cookie, Rows3, Camera, type LucideIcon } from "lucide-react";
 import { useStore, tabsIn, type Workspace } from "../state/store";
 import { Sheet, Switch, openMenu } from "../components/ui/primitives";
 import { spring } from "../lib/motion";
@@ -207,7 +207,40 @@ export function WorkspacesPanel({ open, onClose }: { open: boolean; onClose: () 
 				<motion.button whileTap={{ scale: 0.97 }} onClick={() => useStore.getState().createWorkspace()} className="mt-3 flex w-full items-center justify-center gap-2 rounded-[var(--radius-md)] border border-dashed border-line py-3 text-[13px] text-silver transition-colors hover:border-mute hover:text-corona">
 					<Plus size={14} /> New workspace
 				</motion.button>
+				<Snapshots />
 			</div>
 		</Sheet>
+	);
+}
+
+function Snapshots() {
+	const snaps = useStore((s) => s.snapshots);
+	return (
+		<section className="mt-6">
+			<div className="mb-2 flex items-center justify-between">
+				<h3 className="text-[12.5px] font-medium text-silver">Snapshots</h3>
+				<button onClick={() => (useStore.getState().saveSnapshot(new Date().toLocaleString()), toast("Saved this workspace's tabs as a snapshot", { kind: "success" }))} className="flex items-center gap-1.5 rounded-[6px] px-2 py-1 text-[12.5px] text-silver hover:bg-penumbra hover:text-corona">
+					<Camera size={13} /> Save current tabs
+				</button>
+			</div>
+			{snaps.length === 0 ? (
+				<p className="text-[12.5px] text-mute">A snapshot saves the open tabs of a workspace so you can bring them back later. Private tabs are never included.</p>
+			) : (
+				<ul className="flex flex-col gap-1">
+					{snaps.map((sn) => (
+						<li key={sn.id} className="flex items-center gap-2 rounded-[8px] px-2 py-1.5 text-[12.5px] hover:bg-umbra-2">
+							<span className="min-w-0 flex-1 truncate text-corona">{sn.name}</span>
+							<span className="text-mute">{sn.tabs.length} tabs</span>
+							<button onClick={() => (useStore.getState().restoreSnapshot(sn.id), toast(`Opened ${sn.tabs.length} tabs from ${sn.name}`))} className="rounded-[6px] px-2 py-0.5 text-corona hover:bg-penumbra">
+								Open
+							</button>
+							<button aria-label={`Delete snapshot ${sn.name}`} onClick={() => useStore.getState().removeSnapshot(sn.id)} className="grid size-6 place-items-center rounded-[6px] text-mute hover:bg-danger/10 hover:text-danger">
+								<Trash2 size={12} />
+							</button>
+						</li>
+					))}
+				</ul>
+			)}
+		</section>
 	);
 }

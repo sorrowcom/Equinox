@@ -135,7 +135,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	toolbarStyle: "solid",
 	hoverEffects: "full",
 	transitionSpeed: 1,
-	introStyle: "cinematic",
+	introStyle: "short",
 	compactMode: false,
 	startupUrl: "",
 	autoBackup: true,

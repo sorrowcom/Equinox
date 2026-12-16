@@ -206,9 +206,9 @@ export function ErrorView({ title, detail, onRetry, onDirect }: { title: string;
 	);
 }
 
-function SuspendedView({ tab }: { tab: Tab }) {
+function SuspendedView({ tab, box }: { tab: Tab; box?: CSSProperties }) {
 	return (
-		<div className="absolute inset-0 grid place-items-center bg-void">
+		<div className={`absolute grid place-items-center bg-void ${box ? "" : "inset-0"}`} style={box}>
 			<div className="text-center text-[13px] text-silver">
 				<Moon size={22} strokeWidth={1.5} className="mx-auto text-mute" />
 				<p className="mt-3">This tab was suspended to save memory.</p>
@@ -223,6 +223,6 @@ function SuspendedView({ tab }: { tab: Tab }) {
 /** `box` places the tab in split view; without it the tab fills the content area. */
 export const TabView = memo(function TabView({ tab, active, box }: { tab: Tab; active: boolean; box?: CSSProperties }) {
 	if (tab.url === HOME) return null;
-	if (tab.suspended) return active ? <SuspendedView tab={tab} /> : null;
+	if (tab.suspended) return active ? <SuspendedView tab={tab} box={box} /> : null;
 	return <ProxyTab tab={tab} active={active} box={box} />;
 });

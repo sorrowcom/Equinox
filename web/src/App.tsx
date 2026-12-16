@@ -330,9 +330,11 @@ export default function App() {
 			{showIntro && (
 				<Suspense fallback={<div className="fixed inset-0 z-[200] bg-void" />}>
 					<Intro
+						// The first visit gets the full sequence; later ones follow the setting.
+						short={!!st.introSeen && st.introStyle === "short"}
+						onReveal={() => setIntroDone(true)}
 						onDone={() => {
 							setShowIntro(false);
-							setIntroDone(true);
 							useStore.getState().setSettings({ introSeen: true });
 						}}
 					/>
