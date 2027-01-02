@@ -28,7 +28,7 @@ jobs:
             exe: launcher/out/linux-unpacked/equinox-launcher
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v5
         with:
           node-version: 24
